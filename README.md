@@ -7,6 +7,8 @@ Der Tanzlehrer stellt Referenzvideos bereit (Front- und Seitenansicht). Der Sch√
 - **Stufe 1:** Feedback, ob die Bewegung stimmt (Score pro Merkmal)
 - **Stufe 2:** Fehleranalyse links/rechts mit Soll/Ist-Overlay
 
+**Live-Demo:** <https://jankraut.github.io/bachata-movement-analyse/> (wird bei jedem Push auf `main` automatisch neu gebaut)
+
 ## Dokumentation
 
 - [Konzept](docs/KONZEPT.md): Ziel, Funktionsweise, Architektur, Phasen, offene Fragen
