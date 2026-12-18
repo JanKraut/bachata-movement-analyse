@@ -170,6 +170,7 @@ Bachata läuft in **8er-Zyklen** (z. B. 1-2-3-Tap, 5-6-7-Tap). Für den Vergleic
 - Das Video wird per Datei-Auswahl nur als lokale `Blob`-URL geöffnet und **nie übertragen**.
 - **Technisch abgesichert** durch eine Content-Security-Policy, z. B. `connect-src 'self'`. Damit kann die Seite gar keine Daten an fremde Server senden. Prüfbar im Netzwerk-Tab der Browser-Entwicklertools.
 - Keine Analytics, keine Tracker, keine externen Fonts.
+- **Erkenntnis aus dem PoC:** MediaPipe (`@mediapipe/tasks-vision`) enthält eine eingebaute Nutzungsstatistik, die an `odml.pa.googleapis.com` senden will. Dafür gibt es keine Option zum Abschalten. Die CSP blockiert das zuverlässig. Zusätzlich lehnt ein Fetch-Filter in der App solche Anfragen vorab ab. Bei jedem Update der Bibliothek erneut prüfen.
 - Optional: Ergebnisse und Verlauf nur lokal im Browser speichern (IndexedDB), und zwar nur Kennzahlen bzw. Punkte, nicht das Video.
 
 **Datenschutz (DSGVO), Einschätzung:**
@@ -244,7 +245,7 @@ Das **Lehrer-Werkzeug** ist eine Seite derselben App: Video laden, Startzählzei
 
 | Phase | Inhalt | Ergebnis / Abnahme |
 |---|---|---|
-| **0: Machbarkeit** | Ein Lehrer- und ein Schülervideo (Front), Landmarks extrahieren, Hüftneigung und -verschiebung als Kurven gegenüberstellen | Kurven sind sichtbar unterscheidbar, die Hüftpunkte sind stabil genug |
+| **0: Machbarkeit** ✅ PoC | Ein Lehrer- und ein Schülervideo (Front), Landmarks extrahieren, Hüftneigung und -verschiebung als Kurven gegenüberstellen. Umgesetzt inkl. erster Version von Score, Links/Rechts und Overlay (siehe README). | Offen: Test mit echten Tanzvideos des Lehrers, Schwellwerte kalibrieren |
 | **1: Score (MVP)** | Normalisierung, Zyklus-Erkennung, DTW, Toleranzen, Score pro Merkmal, einfache Hinweise | Schüler erhält in unter ~1 Minute eine plausible Bewertung, alles lokal |
 | **2: Fehlerdiagnose** | Links/Rechts-Auswertung, Skelett-Overlay mit Farbmarkierung, Zeitlupe/Loop, Sprung zum Fehler | Lehrer bestätigt, dass die markierten Stellen fachlich stimmen |
 | **3: Seitenansicht und Lehrer-Werkzeug** | Seitliche Merkmale, Referenz-Pakete selbst erstellen, mehrere Übungen | Lehrer kann neue Übungen ohne Entwickler anlegen |

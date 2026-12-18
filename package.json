@@ -1,0 +1,26 @@
+{
+  "name": "bachata-movement-analyse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Proof of Concept: Bachata-Hüftbewegung lokal im Browser mit Pose-Erkennung analysieren",
+  "type": "module",
+  "scripts": {
+    "setup-assets": "node scripts/setup-assets.mjs",
+    "predev": "node scripts/setup-assets.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/setup-assets.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.4.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

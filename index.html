@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Datenschutz technisch abgesichert: Die Seite darf nur Dateien vom eigenen Server laden
+      und keine Verbindungen zu fremden Servern aufbauen. Videos werden nur als lokale blob:-URL geöffnet.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="data:," />
+    <title>Bachata Bewegungsanalyse · Proof of Concept</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <h1>Bachata Bewegungsanalyse</h1>
+        <p class="sub">Proof of Concept · Hüftbewegung mit der Referenz deines Tanzlehrers vergleichen</p>
+        <p class="privacy">🔒 Deine Videos bleiben auf diesem Gerät. Die Auswertung läuft komplett im Browser, nichts wird hochgeladen.</p>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="inputs">
+        <article class="card" id="ref-card">
+          <h2><span class="num">1</span> Referenz (Tanzlehrer)</h2>
+          <label class="file">
+            <input type="file" accept="video/*" id="ref-file" />
+            <span>Video wählen …</span>
+          </label>
+          <video class="preview" id="ref-preview" controls muted playsinline hidden></video>
+          <div class="row">
+            <label>Ansicht
+              <select id="ref-view">
+                <option value="front">Front (schaut zur Kamera)</option>
+                <option value="back">Rücken (Kamera dahinter)</option>
+              </select>
+            </label>
+          </div>
+          <details>
+            <summary>Takt vorgeben (optional)</summary>
+            <p class="hint">Ohne Angabe wird der 8er-Zyklus automatisch aus der Bewegung erkannt. Mit Takt zeigen die Diagramme die Zählzeiten 1–8.</p>
+            <div class="row">
+              <label>BPM <input type="number" id="ref-bpm" min="60" max="200" step="1" placeholder="z. B. 124" /></label>
+              <label>Erste „1“ bei <input type="number" id="ref-first" min="0" step="0.05" placeholder="Sek." /></label>
+            </div>
+          </details>
+        </article>
+
+        <article class="card" id="stu-card">
+          <h2><span class="num">2</span> Dein Video</h2>
+          <label class="file">
+            <input type="file" accept="video/*" id="stu-file" />
+            <span>Video wählen …</span>
+          </label>
+          <video class="preview" id="stu-preview" controls muted playsinline hidden></video>
+          <div class="row">
+            <label>Ansicht
+              <select id="stu-view">
+                <option value="front">Front (schaut zur Kamera)</option>
+                <option value="back">Rücken (Kamera dahinter)</option>
+              </select>
+            </label>
+          </div>
+          <p class="hint">Ganzer Körper im Bild, Kamera auf Hüfthöhe, enge Kleidung, mindestens 4 komplette 8er-Zyklen.</p>
+        </article>
+      </section>
+
+      <section class="actions card">
+        <label>Genauigkeit
+          <select id="quality">
+            <option value="fast">Schnell (15 Bilder/s)</option>
+            <option value="standard" selected>Standard (30 Bilder/s)</option>
+            <option value="precise">Genau (30 Bilder/s, großes Modell)</option>
+          </select>
+        </label>
+        <button type="button" id="analyze" class="primary" disabled>Analysieren</button>
+        <button type="button" id="cancel" hidden>Abbrechen</button>
+        <button type="button" id="demo" class="ghost-btn">Demo mit Beispieldaten</button>
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+        <progress id="progress" max="1" value="0" hidden></progress>
+      </section>
+
+      <section id="results" hidden></section>
+    </main>
+
+    <footer class="wrap foot">
+      Proof of Concept · Pose-Erkennung: MediaPipe Pose Landmarker (lokal, selbst gehostet)
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

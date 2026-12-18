@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Selbst gehostete Laufzeit-Dateien werden per `npm run setup-assets` erzeugt
+public/mediapipe/
+public/models/
+*.log
+.DS_Store
