@@ -449,3 +449,10 @@ table.features {
     padding: 10px;
   }
 }
+
+.file-warning {
+  font-size: 0.88rem;
+  color: var(--bad);
+  font-weight: 600;
+  margin: 8px 0 0;
+}

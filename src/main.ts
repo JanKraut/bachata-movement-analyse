@@ -4,6 +4,7 @@ import type { BeatInfo } from './analysis/cycle';
 import { synthTrack } from './analysis/synthetic';
 import type { PoseTrack, View } from './analysis/types';
 import { activeDelegate, extractPoses, type ModelVariant } from './pose/landmarker';
+import { heavyVideoWarning, readVideoInfo } from './pose/videoinfo';
 import { drawCycleChart } from './render/chart';
 import { OverlayPlayer } from './render/player';
 
@@ -41,6 +42,16 @@ for (const which of ['ref', 'stu'] as const) {
     if (slot.url) preview.src = slot.url;
     const label = (e.target as HTMLElement).nextElementSibling as HTMLElement;
     label.textContent = file ? file.name : 'Choose video …';
+    const warn = $(`${which}-warn`);
+    warn.hidden = true;
+    if (file) {
+      void readVideoInfo(file).then((info) => {
+        if (slot.file !== file) return;
+        const text = info && heavyVideoWarning(info);
+        warn.textContent = text ? `⚠️ ${text}` : '';
+        warn.hidden = !text;
+      });
+    }
     updateButtons();
   });
 }
