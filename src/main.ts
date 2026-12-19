@@ -72,15 +72,20 @@ async function getTrack(which: 'ref' | 'stu', label: string, signal: AbortSignal
   progress.hidden = false;
   progress.value = 0;
   setStatus(`${label}: loading model …`);
+  let playback = false;
   const track = await extractPoses(slot.url!, view, {
     ...q,
     signal,
     onPause: (paused) => {
       if (paused) setStatus(`${label}: paused – keep this page open and the screen on to continue.`);
     },
+    onPlaybackMode: () => {
+      playback = true;
+    },
     onProgress: (f) => {
       progress.value = f;
-      setStatus(`${label}: detecting movement … ${Math.round(f * 100)}%`);
+      const mode = playback ? ' (playback mode – the video plays through once, keep the screen on)' : '';
+      setStatus(`${label}: detecting movement … ${Math.round(f * 100)}%${mode}`);
     },
   });
   slot.cache = { key, track };

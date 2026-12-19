@@ -73,6 +73,8 @@ export interface ExtractOptions {
   onProgress?: (fraction: number) => void;
   /** Called when processing waits because the page is in the background. */
   onPause?: (paused: boolean) => void;
+  /** Called when extraction switches to real-time playback (seeking not supported by the decoder). */
+  onPlaybackMode?: () => void;
   signal?: AbortSignal;
 }
 
@@ -83,14 +85,74 @@ const MAX_CONSECUTIVE_FAILURES = 5;
 /** Minimum usable length if the video stops responding before its end (s). */
 const MIN_PARTIAL_SECONDS = 8;
 
-/** Spielt das Video Bild für Bild ab (per Seek) und erkennt in jedem Bild die Pose. */
+/** A media element error (decode / format), as opposed to a timeout or a cancel. */
+export class MediaReadError extends Error {
+  constructor(
+    message: string,
+    readonly code: number | undefined,
+  ) {
+    super(message);
+    this.name = 'MediaReadError';
+  }
+}
+
+/** Once seeking failed on this device, later videos go straight to playback mode. */
+let seekingBroken = false;
+
+/**
+ * Erkennt die Pose in jedem Bild. Primär per Seek (exaktes Raster), und falls der
+ * Decoder das Springen nicht verträgt (z. B. Chrome auf manchen Android-Geräten
+ * mit HEVC/HDR-Aufnahmen), per echter Wiedergabe mit requestVideoFrameCallback.
+ */
 export async function extractPoses(url: string, view: View, opts: ExtractOptions): Promise<PoseTrack> {
   const landmarker = await getLandmarker(opts.variant);
+  if (!seekingBroken || !supportsFrameCallback()) {
+    try {
+      return await extractBySeeking(url, view, opts, landmarker);
+    } catch (err) {
+      if (!(err instanceof MediaReadError) || !supportsFrameCallback()) throw err;
+      console.warn('Seeking failed, switching to playback mode', err);
+      seekingBroken = true;
+    }
+  }
+  opts.onPlaybackMode?.();
+  opts.onProgress?.(0);
+  return extractByPlayback(url, view, opts, landmarker);
+}
+
+function createVideo(url: string): HTMLVideoElement {
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
   video.src = url;
+  return video;
+}
+
+function releaseVideo(video: HTMLVideoElement): void {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  video.remove();
+}
+
+function supportsFrameCallback(): boolean {
+  return 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+}
+
+function toLandmarks(res: ReturnType<PoseLandmarker['detectForVideo']>): Landmark[] | null {
+  const pose = res.landmarks[0];
+  return pose ? pose.map((p) => ({ x: p.x, y: p.y, z: p.z, v: p.visibility ?? 1 })) : null;
+}
+
+/** Spielt das Video Bild für Bild ab (per Seek) und erkennt in jedem Bild die Pose. */
+async function extractBySeeking(
+  url: string,
+  view: View,
+  opts: ExtractOptions,
+  landmarker: PoseLandmarker,
+): Promise<PoseTrack> {
+  const video = createVideo(url);
   try {
     await once(video, 'loadeddata', opts.signal);
     const duration = await resolveDuration(video, opts.signal);
@@ -118,8 +180,7 @@ export async function extractPoses(url: string, view: View, opts: ExtractOptions
             return { frames, width, height, fps: opts.fps, duration: usable, view };
           }
           throw new Error(
-            `The video stopped responding at ${t.toFixed(1)} s. Keep the screen on and this page open during the analysis, ` +
-              'or try another browser or an MP4 file.',
+            `The video stopped responding at ${t.toFixed(1)} s. Keep the screen on and this page open during the analysis. ${HELP_TIP}`,
           );
         }
         frames.push({ t, lm: null });
@@ -128,20 +189,129 @@ export async function extractPoses(url: string, view: View, opts: ExtractOptions
       failures = 0;
       const ts = base + Math.round(t * 1000);
       lastTimestamp = ts;
-      const res = landmarker.detectForVideo(video, ts);
-      const pose = res.landmarks[0];
-      const lm: Landmark[] | null = pose
-        ? pose.map((p) => ({ x: p.x, y: p.y, z: p.z, v: p.visibility ?? 1 }))
-        : null;
-      frames.push({ t, lm });
+      frames.push({ t, lm: toLandmarks(landmarker.detectForVideo(video, ts)) });
       if (i % 5 === 0) opts.onProgress?.(i / count);
     }
     opts.onProgress?.(1);
     return { frames, width, height, fps: opts.fps, duration, view };
   } finally {
-    video.removeAttribute('src');
-    video.load();
+    releaseVideo(video);
   }
+}
+
+/** If no new frame arrives for this long while the page is visible, playback counts as stuck (ms). */
+const PLAYBACK_STALL_TIMEOUT = 10000;
+
+/**
+ * Fallback: spielt das Video stumm in Echtzeit ab und wertet jedes gelieferte Bild aus.
+ * Die Wiedergabe wird verlangsamt, wenn die Erkennung nicht mitkommt. Am Ende werden
+ * die Bilder auf das feste Raster (fps) gelegt; kleine Lücken füllt die Aufbereitung.
+ */
+async function extractByPlayback(
+  url: string,
+  view: View,
+  opts: ExtractOptions,
+  landmarker: PoseLandmarker,
+): Promise<PoseTrack> {
+  const video = createVideo(url);
+  // Some mobile browsers only decode reliably when the element is in the document.
+  video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.append(video);
+  try {
+    await once(video, 'loadeddata', opts.signal);
+    const { videoWidth: width, videoHeight: height } = video;
+    if (!width || !height) throw new Error('The video could not be read.');
+    const knownDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+
+    const step = 1 / opts.fps;
+    const captured: PoseFrame[] = [];
+    const base = lastTimestamp + 1000;
+    let next = 0;
+    let lastMedia = 0;
+    let avgDetect = step * 1000 * 0.5;
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let lastFrameAt = performance.now();
+      const finish = (err?: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(watchdog);
+        video.removeEventListener('ended', onEnded);
+        video.removeEventListener('error', onError);
+        document.removeEventListener('visibilitychange', onVisibility);
+        opts.signal?.removeEventListener('abort', onAbort);
+        video.pause();
+        if (err) reject(err);
+        else resolve();
+      };
+      const onEnded = () => finish();
+      const onError = () => finish(new MediaReadError(mediaErrorMessage(video), video.error?.code));
+      const onAbort = () => finish(new DOMException('Cancelled', 'AbortError'));
+      const play = () => video.play().catch((e: unknown) => !document.hidden && finish(e));
+      const onVisibility = () => {
+        opts.onPause?.(document.hidden);
+        lastFrameAt = performance.now();
+        if (!document.hidden) void play();
+      };
+      const onFrame = (_now: number, meta: { mediaTime: number }) => {
+        if (settled) return;
+        lastFrameAt = performance.now();
+        const t = meta.mediaTime;
+        if (t + step * 0.5 >= next) {
+          const ts = Math.max(lastTimestamp + 1, base + Math.round(t * 1000));
+          lastTimestamp = ts;
+          const t0 = performance.now();
+          captured.push({ t, lm: toLandmarks(landmarker.detectForVideo(video, ts)) });
+          avgDetect = avgDetect * 0.8 + (performance.now() - t0) * 0.2;
+          next = t + step;
+          // Slow playback down so that (almost) every wanted frame is analysed.
+          const rate = Math.min(1, Math.max(0.1, (step * 1000 * 0.8) / avgDetect));
+          if (Math.abs(rate - video.playbackRate) > 0.05) video.playbackRate = rate;
+        }
+        lastMedia = Math.max(lastMedia, t);
+        if (knownDuration) opts.onProgress?.(Math.min(0.99, t / knownDuration));
+        video.requestVideoFrameCallback(onFrame);
+      };
+      const watchdog = setInterval(() => {
+        if (document.hidden || video.paused) return;
+        if (knownDuration && lastMedia >= knownDuration - 0.25) return finish();
+        if (performance.now() - lastFrameAt > PLAYBACK_STALL_TIMEOUT) {
+          finish(new Error(`Playback stopped at ${lastMedia.toFixed(1)} s. ${HELP_TIP}`));
+        }
+      }, 1000);
+      video.addEventListener('ended', onEnded);
+      video.addEventListener('error', onError);
+      document.addEventListener('visibilitychange', onVisibility);
+      opts.signal?.addEventListener('abort', onAbort);
+      video.requestVideoFrameCallback(onFrame);
+      video.playbackRate = 0.5;
+      void play();
+    });
+
+    const duration = knownDuration || lastMedia + step;
+    const frames = resampleToGrid(captured, opts.fps, duration);
+    opts.onProgress?.(1);
+    return { frames, width, height, fps: opts.fps, duration, view };
+  } finally {
+    releaseVideo(video);
+  }
+}
+
+/** Legt unregelmäßig erfasste Bilder auf ein festes Zeitraster (nächstes Bild, sonst Lücke). */
+export function resampleToGrid(captured: PoseFrame[], fps: number, duration: number): PoseFrame[] {
+  const step = 1 / fps;
+  const count = Math.max(1, Math.floor(duration * fps));
+  const sorted = [...captured].sort((a, b) => a.t - b.t);
+  const out: PoseFrame[] = [];
+  let j = 0;
+  for (let i = 0; i < count; i++) {
+    const t = i * step;
+    while (j + 1 < sorted.length && Math.abs(sorted[j + 1].t - t) <= Math.abs(sorted[j].t - t)) j++;
+    const near = sorted[j];
+    out.push({ t, lm: near && Math.abs(near.t - t) <= step * 0.75 ? near.lm : null });
+  }
+  return out;
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -203,7 +373,7 @@ async function frameReady(video: HTMLVideoElement, signal?: AbortSignal): Promis
 function once(el: HTMLMediaElement, ev: string, signal?: AbortSignal, timeout?: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const ok = () => (cleanup(), resolve());
-    const fail = () => (cleanup(), reject(new Error(mediaErrorMessage(el))));
+    const fail = () => (cleanup(), reject(new MediaReadError(mediaErrorMessage(el), el.error?.code)));
     const abort = () => (cleanup(), reject(new DOMException('Cancelled', 'AbortError')));
     const timer = timeout ? setTimeout(() => (cleanup(), reject(new Error('Timed out'))), timeout) : undefined;
     const cleanup = () => {
@@ -233,7 +403,7 @@ function seek(video: HTMLVideoElement, t: number, timeout: number, signal?: Abor
     };
     const fail = () => {
       cleanup();
-      reject(new Error(mediaErrorMessage(video)));
+      reject(new MediaReadError(mediaErrorMessage(video), video.error?.code));
     };
     const timer = setTimeout(() => finish(false), timeout);
     const cleanup = () => {
@@ -251,18 +421,20 @@ function seek(video: HTMLVideoElement, t: number, timeout: number, signal?: Abor
   });
 }
 
-/** Explains a media error in plain words, including the most common fix. */
+const HELP_TIP =
+  'Try recording in 1080p at 30 fps with HDR off (Pixel: Camera settings → Video → turn off "10-bit HDR"; ' +
+  'iPhone: Settings → Camera → Formats → "Most Compatible"), or close other apps and reload the page.';
+
+/** Explains a media error in plain words, including the browser's own detail and the most common fix. */
 function mediaErrorMessage(video: HTMLMediaElement): string {
-  const tip =
-    'Phone recordings in 4K, HDR or 60 fps are often too heavy: record in 1080p at 30 fps with HDR off ' +
-    '(iPhone: Settings → Camera → Formats → "Most Compatible"), or close other apps and reload the page.';
+  const detail = video.error?.message ? ` (${video.error.message})` : '';
   switch (video.error?.code) {
     case MediaError.MEDIA_ERR_DECODE:
-      return `The browser could not decode this video at ${video.currentTime.toFixed(1)} s. ${tip}`;
+      return `The browser could not decode this video at ${video.currentTime.toFixed(1)} s${detail}. ${HELP_TIP}`;
     case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
-      return `This browser cannot play this video format. ${tip}`;
+      return `This browser cannot play this video format${detail}. ${HELP_TIP}`;
     default:
-      return `The video could not be read${video.error?.message ? ` (${video.error.message})` : ''}. ${tip}`;
+      return `The video could not be read${detail}. ${HELP_TIP}`;
   }
 }
 
