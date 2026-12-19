@@ -180,7 +180,7 @@ async function extractBySeeking(
             return { frames, width, height, fps: opts.fps, duration: usable, view };
           }
           throw new Error(
-            `The video stopped responding at ${t.toFixed(1)} s. Keep the screen on and this page open during the analysis. ${HELP_TIP}`,
+            `The video stopped responding at ${t.toFixed(1)} s. Keep the screen on and this page open during the analysis. ${helpTip()}`,
           );
         }
         frames.push({ t, lm: null });
@@ -277,7 +277,7 @@ async function extractByPlayback(
         if (document.hidden || video.paused) return;
         if (knownDuration && lastMedia >= knownDuration - 0.25) return finish();
         if (performance.now() - lastFrameAt > PLAYBACK_STALL_TIMEOUT) {
-          finish(new Error(`Playback stopped at ${lastMedia.toFixed(1)} s. ${HELP_TIP}`));
+          finish(new Error(`Playback stopped at ${lastMedia.toFixed(1)} s. ${helpTip()}`));
         }
       }, 1000);
       video.addEventListener('ended', onEnded);
@@ -421,20 +421,28 @@ function seek(video: HTMLVideoElement, t: number, timeout: number, signal?: Abor
   });
 }
 
-const HELP_TIP =
-  'Try recording in 1080p at 30 fps with HDR off (Pixel: Camera settings → Video → turn off "10-bit HDR"; ' +
-  'iPhone: Settings → Camera → Formats → "Most Compatible"), or close other apps and reload the page.';
+const HELP_TIP_GENERIC =
+  'Try closing other apps and reloading the page. If it keeps failing, try recording in 1080p at 30 fps with HDR off ' +
+  '(Pixel: Camera settings → Video; iPhone: Settings → Camera → Formats → "Most Compatible").';
+
+/** Firefox on Android often cannot decode HEVC phone recordings that Chrome plays without problems. */
+const isFirefox = (): boolean => /firefox|fxios/i.test(navigator.userAgent);
+
+/** Most likely fix first: Firefox users are pointed to Chrome, everyone else to the recording settings. */
+function helpTip(): string {
+  return isFirefox() ? `Please open this page in Chrome and try again. If it also fails there: ${HELP_TIP_GENERIC}` : HELP_TIP_GENERIC;
+}
 
 /** Explains a media error in plain words, including the browser's own detail and the most common fix. */
 function mediaErrorMessage(video: HTMLMediaElement): string {
   const detail = video.error?.message ? ` (${video.error.message})` : '';
   switch (video.error?.code) {
     case MediaError.MEDIA_ERR_DECODE:
-      return `The browser could not decode this video at ${video.currentTime.toFixed(1)} s${detail}. ${HELP_TIP}`;
+      return `The browser could not decode this video at ${video.currentTime.toFixed(1)} s${detail}. ${helpTip()}`;
     case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
-      return `This browser cannot play this video format${detail}. ${HELP_TIP}`;
+      return `This browser cannot play this video format${detail}. ${helpTip()}`;
     default:
-      return `The video could not be read${detail}. ${HELP_TIP}`;
+      return `The video could not be read${detail}. ${helpTip()}`;
   }
 }
 
