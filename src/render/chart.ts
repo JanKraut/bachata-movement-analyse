@@ -98,7 +98,7 @@ export function drawCycleChart(canvas: HTMLCanvasElement, d: CycleChartData, cur
       }
     }
   } else {
-    for (const p of [0, 25, 50, 75, 100]) ctx.fillText(`${p} %`, pad.l + (p / 100) * w, pad.t + h + 7);
+    for (const p of [0, 25, 50, 75, 100]) ctx.fillText(`${p}%`, pad.l + (p / 100) * w, pad.t + h + 7);
   }
   ctx.textAlign = 'left';
   ctx.fillText(d.unit, 4, 4);
@@ -107,7 +107,7 @@ export function drawCycleChart(canvas: HTMLCanvasElement, d: CycleChartData, cur
   let start = 0;
   for (let b = 1; b <= BINS; b++) {
     if (b < BINS && d.leftMask[b] === d.leftMask[start]) continue;
-    if (b - start >= 6) ctx.fillText(d.leftMask[start] ? 'Seite links' : 'Seite rechts', X((start + b) / 2), 4);
+    if (b - start >= 6) ctx.fillText(d.leftMask[start] ? 'Left side' : 'Right side', X((start + b) / 2), 4);
     start = b;
   }
 
@@ -162,5 +162,5 @@ function niceTicks(lo: number, hi: number, n: number): number[] {
 
 function formatTick(v: number): string {
   const abs = Math.abs(v);
-  return (abs >= 10 || abs === 0 ? v.toFixed(0) : v.toFixed(1)).replace('.', ',');
+  return (abs >= 10 || abs === 0 ? v.toFixed(0) : v.toFixed(1));
 }

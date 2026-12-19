@@ -40,7 +40,7 @@ for (const which of ['ref', 'stu'] as const) {
     preview.hidden = !file;
     if (slot.url) preview.src = slot.url;
     const label = (e.target as HTMLElement).nextElementSibling as HTMLElement;
-    label.textContent = file ? file.name : 'Video wählen …';
+    label.textContent = file ? file.name : 'Choose video …';
     updateButtons();
   });
 }
@@ -71,7 +71,7 @@ async function getTrack(which: 'ref' | 'stu', label: string, signal: AbortSignal
   const progress = $<HTMLProgressElement>('progress');
   progress.hidden = false;
   progress.value = 0;
-  setStatus(`${label}: Modell wird geladen …`);
+  setStatus(`${label}: loading model …`);
   const track = await extractPoses(slot.url!, view, {
     ...q,
     signal,
@@ -80,7 +80,7 @@ async function getTrack(which: 'ref' | 'stu', label: string, signal: AbortSignal
     },
     onProgress: (f) => {
       progress.value = f;
-      setStatus(`${label}: Bewegung wird erkannt … ${Math.round(f * 100)} %`);
+      setStatus(`${label}: detecting movement … ${Math.round(f * 100)}%`);
     },
   });
   slot.cache = { key, track };
@@ -141,22 +141,22 @@ $('analyze').addEventListener('click', async () => {
   const restorePreviews = releasePreviews();
   const releaseWakeLock = await keepScreenOn();
   const started = performance.now();
-  let stage = 'Referenz';
+  let stage = 'Reference';
   try {
-    const refTrack = await getTrack('ref', 'Referenz', abort.signal);
-    stage = 'Dein Video';
-    const stuTrack = await getTrack('stu', 'Dein Video', abort.signal);
-    setStatus('Vergleiche …');
-    stage = 'Referenz';
+    const refTrack = await getTrack('ref', 'Reference', abort.signal);
+    stage = 'Your video';
+    const stuTrack = await getTrack('stu', 'Your video', abort.signal);
+    setStatus('Comparing …');
+    stage = 'Reference';
     const ref = analyzeTrack(refTrack, readBeat());
-    stage = 'Dein Video';
+    stage = 'Your video';
     const stu = analyzeTrack(stuTrack);
     const cmp = compare(ref, stu);
     const secs = ((performance.now() - started) / 1000).toFixed(0);
-    setStatus(`Fertig in ${secs} s · Verarbeitung lokal (${activeDelegate ?? '–'})`);
+    setStatus(`Done in ${secs} s · processed locally (${activeDelegate ?? '–'})`);
     showResults(ref, stu, cmp, slots.stu.url);
   } catch (err) {
-    if ((err as Error).name === 'AbortError') setStatus('Abgebrochen.');
+    if ((err as Error).name === 'AbortError') setStatus('Cancelled.');
     else {
       console.error(err);
       setStatus(`${stage}: ${(err as Error).message}`, 'error');
@@ -174,12 +174,12 @@ $('analyze').addEventListener('click', async () => {
 $('cancel').addEventListener('click', () => abort?.abort());
 
 $('demo').addEventListener('click', () => {
-  // Lehrer: saubere, symmetrische Bewegung. Schüler: linke Seite schwach, Oberkörper kippt mit.
+  // Teacher: clean, symmetric movement. Student: weak left side, upper body tilts along.
   const ref = analyzeTrack(synthTrack({ seed: 1, period: 4, duration: 24 }), { bpm: 120, firstCountSec: 0 });
   const stu = analyzeTrack(
     synthTrack({ seed: 2, period: 4.3, phaseSec: 1.1, hipTiltL: 3, shiftL: 0.09, shoulderFollow: 0.6, duration: 22 }),
   );
-  setStatus('Demo: künstliche Bewegungsdaten (Lehrer sauber, Schüler mit schwacher linker Seite).');
+  setStatus('Demo: synthetic movement data (clean teacher, student with a weak left side).');
   showResults(ref, stu, compare(ref, stu), null);
 });
 
@@ -187,29 +187,29 @@ function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, st
   player?.destroy();
   const el = $('results');
   el.hidden = false;
-  const pct = (v: number) => `${Math.round(v)} %`;
+  const pct = (v: number) => `${Math.round(v)}%`;
   const grade = (v: number) => (v >= 80 ? 'good' : v >= 60 ? 'warn' : 'bad');
   const bpm = (a: TrackAnalysis) => Math.round((8 * 60) / a.profile.period);
 
   el.innerHTML = `
-    <h2>Ergebnis</h2>
+    <h2>Result</h2>
     <div class="scores">
-      <div class="score ${grade(cmp.overall)}"><span>Gesamt</span><strong>${pct(cmp.overall)}</strong></div>
-      <div class="score ${grade(cmp.left)}"><span>Seite links</span><strong>${pct(cmp.left)}</strong></div>
-      <div class="score ${grade(cmp.right)}"><span>Seite rechts</span><strong>${pct(cmp.right)}</strong></div>
+      <div class="score ${grade(cmp.overall)}"><span>Overall</span><strong>${pct(cmp.overall)}</strong></div>
+      <div class="score ${grade(cmp.left)}"><span>Left side</span><strong>${pct(cmp.left)}</strong></div>
+      <div class="score ${grade(cmp.right)}"><span>Right side</span><strong>${pct(cmp.right)}</strong></div>
     </div>
     ${cmp.warnings.length ? `<ul class="warnings">${cmp.warnings.map((w) => `<li>⚠️ ${esc(w)}</li>`).join('')}</ul>` : ''}
     <ul class="feedback">${cmp.feedback.map((f) => `<li class="${f.level}">${esc(f.text)}</li>`).join('')}</ul>
 
-    <h3>Wiedergabe mit Overlay</h3>
+    <h3>Playback with overlay</h3>
     <div id="player" class="player"></div>
 
-    <h3>Merkmale im Detail</h3>
+    <h3>Features in detail</h3>
     <table class="features">
-      <thead><tr><th>Merkmal</th><th>Gesamt</th><th>Links</th><th>Rechts</th></tr></thead>
+      <thead><tr><th>Feature</th><th>Overall</th><th>Left</th><th>Right</th></tr></thead>
       <tbody>${cmp.features.map((f) => row(f)).join('')}</tbody>
     </table>
-    <p class="hint">„Links/Rechts“ = Phase, in der die Hüfte über dem linken bzw. rechten Bein ist (aus Sicht der Tänzerin bzw. des Tänzers).</p>
+    <p class="hint">“Left/Right” = the phase in which the hip is over the left or right leg (from the dancer’s point of view).</p>
 
     <div class="charts">${cmp.features
       .map(
@@ -217,23 +217,23 @@ function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, st
       )
       .join('')}</div>
     <p class="legend chart-legend">
-      <span class="sw ref"></span> Referenz (Mittel aller Wiederholungen) &nbsp;
-      <span class="sw band"></span> natürliche Streuung der Referenz &nbsp;
-      <span class="sw stu"></span> du &nbsp;
-      <span class="sw marks"></span> Stellen mit Abweichung
+      <span class="sw ref"></span> reference (average of all repetitions) &nbsp;
+      <span class="sw band"></span> natural spread of the reference &nbsp;
+      <span class="sw stu"></span> you &nbsp;
+      <span class="sw marks"></span> deviations
     </p>
 
     <details class="tech">
-      <summary>Technische Details</summary>
+      <summary>Technical details</summary>
       <ul>
-        <li>Referenz: Zyklus ${fmt(ref.profile.period)} s (≈ ${bpm(ref)} BPM), ${fmt(ref.profile.cycles, 1)} Zyklen,
-          ${ref.profile.fromBeat ? 'Takt vorgegeben' : `Erkennungsgüte ${Math.round(ref.profile.confidence * 100)} %`},
-          Person in ${Math.round(ref.clean.detectionRate * 100)} % der Bilder erkannt</li>
-        <li>Dein Video: Zyklus ${fmt(stu.profile.period)} s (≈ ${bpm(stu)} BPM), ${fmt(stu.profile.cycles, 1)} Zyklen,
-          Erkennungsgüte ${Math.round(stu.profile.confidence * 100)} %, Person in ${Math.round(stu.clean.detectionRate * 100)} % der Bilder erkannt</li>
-        <li>Zyklen werden phasengleich übereinandergelegt (Verschiebung ${cmp.shift}/64), Tempo-Unterschiede sind damit ausgeglichen.</li>
+        <li>Reference: cycle ${fmt(ref.profile.period)} s (≈ ${bpm(ref)} BPM), ${fmt(ref.profile.cycles, 1)} cycles,
+          ${ref.profile.fromBeat ? 'beat set manually' : `detection confidence ${Math.round(ref.profile.confidence * 100)}%`},
+          person detected in ${Math.round(ref.clean.detectionRate * 100)}% of frames</li>
+        <li>Your video: cycle ${fmt(stu.profile.period)} s (≈ ${bpm(stu)} BPM), ${fmt(stu.profile.cycles, 1)} cycles,
+          detection confidence ${Math.round(stu.profile.confidence * 100)}%, person detected in ${Math.round(stu.clean.detectionRate * 100)}% of frames</li>
+        <li>Cycles are overlaid in phase (shift ${cmp.shift}/64), so tempo differences are compensated.</li>
       </ul>
-      <button type="button" id="export">Posedaten der Referenz exportieren (JSON)</button>
+      <button type="button" id="export">Export reference pose data (JSON)</button>
     </details>`;
 
   const canvases = [...el.querySelectorAll<HTMLCanvasElement>('.charts canvas')];
@@ -262,7 +262,7 @@ function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, st
     const blob = new Blob([JSON.stringify(ref.track)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'referenz.pose.json';
+    a.download = 'reference.pose.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
@@ -270,12 +270,12 @@ function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, st
 }
 
 function row(f: FeatureResult): string {
-  const cell = (v: number) => `<td class="${v >= 80 ? 'good' : v >= 60 ? 'warn' : 'bad'}">${Math.round(v)} %</td>`;
+  const cell = (v: number) => `<td class="${v >= 80 ? 'good' : v >= 60 ? 'warn' : 'bad'}">${Math.round(v)}%</td>`;
   return `<tr><td>${esc(f.def.label)}</td>${cell(f.score)}${cell(f.scoreLeft)}${cell(f.scoreRight)}</tr>`;
 }
 
 function fmt(v: number, d = 2): string {
-  return v.toFixed(d).replace('.', ',');
+  return v.toFixed(d);
 }
 
 function esc(s: string): string {

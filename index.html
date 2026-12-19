@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--
-      Datenschutz technisch abgesichert: Die Seite darf nur Dateien vom eigenen Server laden
-      und keine Verbindungen zu fremden Servern aufbauen. Videos werden nur als lokale blob:-URL geöffnet.
+      Privacy enforced technically: the page may only load files from its own server
+      and cannot connect to third-party servers. Videos are only opened as local blob: URLs.
     -->
     <meta
       http-equiv="Content-Security-Policy"
@@ -13,74 +13,74 @@
     />
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" href="data:," />
-    <title>Bachata Bewegungsanalyse · Proof of Concept</title>
+    <title>Bachata Movement Analysis · Proof of Concept</title>
   </head>
   <body>
     <header class="top">
       <div class="wrap">
-        <h1>Bachata Bewegungsanalyse</h1>
-        <p class="sub">Proof of Concept · Hüftbewegung mit der Referenz deines Tanzlehrers vergleichen</p>
-        <p class="privacy">🔒 Deine Videos bleiben auf diesem Gerät. Die Auswertung läuft komplett im Browser, nichts wird hochgeladen.</p>
+        <h1>Bachata Movement Analysis</h1>
+        <p class="sub">Proof of Concept · Compare your hip movement with your dance teacher's reference</p>
+        <p class="privacy">🔒 Your videos stay on this device. The analysis runs entirely in your browser, nothing is uploaded.</p>
       </div>
     </header>
 
     <main class="wrap">
       <section class="inputs">
         <article class="card" id="ref-card">
-          <h2><span class="num">1</span> Referenz (Tanzlehrer)</h2>
+          <h2><span class="num">1</span> Reference (teacher)</h2>
           <label class="file">
             <input type="file" accept="video/*" id="ref-file" />
-            <span>Video wählen …</span>
+            <span>Choose video …</span>
           </label>
           <video class="preview" id="ref-preview" controls muted playsinline hidden></video>
           <div class="row">
-            <label>Ansicht
+            <label>View
               <select id="ref-view">
-                <option value="front">Front (schaut zur Kamera)</option>
-                <option value="back">Rücken (Kamera dahinter)</option>
+                <option value="front">Front (facing the camera)</option>
+                <option value="back">Back (camera behind)</option>
               </select>
             </label>
           </div>
           <details>
-            <summary>Takt vorgeben (optional)</summary>
-            <p class="hint">Ohne Angabe wird der 8er-Zyklus automatisch aus der Bewegung erkannt. Mit Takt zeigen die Diagramme die Zählzeiten 1–8.</p>
+            <summary>Set the beat (optional)</summary>
+            <p class="hint">If left empty, the 8-count cycle is detected automatically from the movement. With a beat, the charts show counts 1–8.</p>
             <div class="row">
-              <label>BPM <input type="number" id="ref-bpm" min="60" max="200" step="1" placeholder="z. B. 124" /></label>
-              <label>Erste „1“ bei <input type="number" id="ref-first" min="0" step="0.05" placeholder="Sek." /></label>
+              <label>BPM <input type="number" id="ref-bpm" min="60" max="200" step="1" placeholder="e.g. 124" /></label>
+              <label>First “1” at <input type="number" id="ref-first" min="0" step="0.05" placeholder="sec" /></label>
             </div>
           </details>
         </article>
 
         <article class="card" id="stu-card">
-          <h2><span class="num">2</span> Dein Video</h2>
+          <h2><span class="num">2</span> Your video</h2>
           <label class="file">
             <input type="file" accept="video/*" id="stu-file" />
-            <span>Video wählen …</span>
+            <span>Choose video …</span>
           </label>
           <video class="preview" id="stu-preview" controls muted playsinline hidden></video>
           <div class="row">
-            <label>Ansicht
+            <label>View
               <select id="stu-view">
-                <option value="front">Front (schaut zur Kamera)</option>
-                <option value="back">Rücken (Kamera dahinter)</option>
+                <option value="front">Front (facing the camera)</option>
+                <option value="back">Back (camera behind)</option>
               </select>
             </label>
           </div>
-          <p class="hint">Ganzer Körper im Bild, Kamera auf Hüfthöhe, enge Kleidung, mindestens 4 komplette 8er-Zyklen.</p>
+          <p class="hint">Whole body in frame, camera at hip height, tight-fitting clothes, at least 4 complete 8-count cycles.</p>
         </article>
       </section>
 
       <section class="actions card">
-        <label>Genauigkeit
+        <label>Accuracy
           <select id="quality">
-            <option value="fast">Schnell (15 Bilder/s)</option>
-            <option value="standard" selected>Standard (30 Bilder/s)</option>
-            <option value="precise">Genau (30 Bilder/s, großes Modell)</option>
+            <option value="fast">Fast (15 fps)</option>
+            <option value="standard" selected>Standard (30 fps)</option>
+            <option value="precise">Precise (30 fps, large model)</option>
           </select>
         </label>
-        <button type="button" id="analyze" class="primary" disabled>Analysieren</button>
-        <button type="button" id="cancel" hidden>Abbrechen</button>
-        <button type="button" id="demo" class="ghost-btn">Demo mit Beispieldaten</button>
+        <button type="button" id="analyze" class="primary" disabled>Analyze</button>
+        <button type="button" id="cancel" hidden>Cancel</button>
+        <button type="button" id="demo" class="ghost-btn">Demo with sample data</button>
         <div id="status" class="status" role="status" aria-live="polite"></div>
         <progress id="progress" max="1" value="0" hidden></progress>
       </section>
@@ -89,7 +89,7 @@
     </main>
 
     <footer class="wrap foot">
-      Proof of Concept · Pose-Erkennung: MediaPipe Pose Landmarker (lokal, selbst gehostet)
+      Proof of Concept · Pose detection: MediaPipe Pose Landmarker (local, self-hosted)
     </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>

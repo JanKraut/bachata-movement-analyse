@@ -17,11 +17,11 @@ export interface FeatureDef {
 }
 
 export const FEATURES: FeatureDef[] = [
-  { key: 'hipTilt', label: 'Hüftneigung', unit: '°', scale: 1, weight: 0.35, absTol: 1.2, sideAware: true },
-  { key: 'hipShift', label: 'Gewichtsverlagerung (Hüfte über Standbein)', unit: '% Rumpf', scale: 100, weight: 0.3, absTol: 0.03, sideAware: true },
-  { key: 'shoulderTilt', label: 'Oberkörper ruhig (Schulterlinie)', unit: '°', scale: 1, weight: 0.2, absTol: 1.2, sideAware: false },
-  { key: 'kneeBendL', label: 'Kniebeugung links', unit: '°', scale: 1, weight: 0.075, absTol: 4, sideAware: false },
-  { key: 'kneeBendR', label: 'Kniebeugung rechts', unit: '°', scale: 1, weight: 0.075, absTol: 4, sideAware: false },
+  { key: 'hipTilt', label: 'Hip tilt', unit: '°', scale: 1, weight: 0.35, absTol: 1.2, sideAware: true },
+  { key: 'hipShift', label: 'Weight shift (hip over standing leg)', unit: '% torso', scale: 100, weight: 0.3, absTol: 0.03, sideAware: true },
+  { key: 'shoulderTilt', label: 'Upper body still (shoulder line)', unit: '°', scale: 1, weight: 0.2, absTol: 1.2, sideAware: false },
+  { key: 'kneeBendL', label: 'Knee bend left', unit: '°', scale: 1, weight: 0.075, absTol: 4, sideAware: false },
+  { key: 'kneeBendR', label: 'Knee bend right', unit: '°', scale: 1, weight: 0.075, absTol: 4, sideAware: false },
 ];
 
 export interface TrackAnalysis {
@@ -36,7 +36,7 @@ export function analyzeTrack(track: PoseTrack, beat?: BeatInfo): TrackAnalysis {
   const validCount = clean.valid.reduce((a, b) => a + b, 0);
   if (validCount < track.fps * 3) {
     throw new Error(
-      'Zu wenige Frames mit vollständig erkanntem Körper. Ist der ganze Körper (inkl. Füße) im Bild und gut beleuchtet?',
+      'Too few frames with the full body detected. Is your whole body (including feet) in frame and well lit?',
     );
   }
   const features = computeFeatures(clean, track.view);
@@ -140,7 +140,7 @@ export function compare(ref: TrackAnalysis, stu: TrackAnalysis): Comparison {
     leftMask,
     shift,
     feedback: [],
-    warnings: [...qualityWarnings('Referenz', ref), ...qualityWarnings('Dein Video', stu)],
+    warnings: [...qualityWarnings('Reference', ref), ...qualityWarnings('Your video', stu)],
   };
   cmp.feedback = buildFeedback(cmp, ref, stu);
   return cmp;
@@ -162,12 +162,12 @@ function sidePeak(ref: Float64Array, stu: Float64Array, mask: Uint8Array, side: 
   return { ref: refPeak, stu: stuPeak, ratio: Math.abs(refPeak) > 1e-9 ? stuPeak / refPeak : 1 };
 }
 
-const SIDE_NAME = { 1: 'linken', 0: 'rechten' } as const;
+const SIDE_NAME = { 1: 'left', 0: 'right' } as const;
 
 function buildFeedback(c: Comparison, ref: TrackAnalysis, stu: TrackAnalysis): Feedback[] {
   const out: Feedback[] = [];
   const f = (key: FeatureKey) => c.features.find((x) => x.def.key === key)!;
-  const fmt = (v: number, d = 1) => v.toFixed(d).replace('.', ',');
+  const fmt = (v: number, d = 1) => v.toFixed(d);
 
 
   const tilt = f('hipTilt');
@@ -176,11 +176,11 @@ function buildFeedback(c: Comparison, ref: TrackAnalysis, stu: TrackAnalysis): F
     const s = SIDE_NAME[side];
     if (Math.abs(p.ref) < 1) continue;
     if (p.ratio < 0) {
-      out.push({ level: 'bad', text: `Auf der ${s} Seite kippt deine Hüfte in die falsche Richtung (${fmt(p.stu)}° statt ${fmt(p.ref)}°).` });
+      out.push({ level: 'bad', text: `On the ${s} side your hip tilts in the wrong direction (${fmt(p.stu)}° instead of ${fmt(p.ref)}°).` });
     } else if (p.ratio < 0.6) {
-      out.push({ level: p.ratio < 0.35 ? 'bad' : 'warn', text: `Auf der ${s} Seite kippt deine Hüfte zu wenig: ${fmt(Math.abs(p.stu))}° statt ${fmt(Math.abs(p.ref))}°. Lass die Hüfte dort deutlicher hochkommen.` });
+      out.push({ level: p.ratio < 0.35 ? 'bad' : 'warn', text: `On the ${s} side your hip tilts too little: ${fmt(Math.abs(p.stu))}° instead of ${fmt(Math.abs(p.ref))}°. Let the hip rise more clearly there.` });
     } else if (p.ratio > 1.6) {
-      out.push({ level: 'warn', text: `Auf der ${s} Seite kippt deine Hüfte stärker als in der Referenz (${fmt(Math.abs(p.stu))}° statt ${fmt(Math.abs(p.ref))}°).` });
+      out.push({ level: 'warn', text: `On the ${s} side your hip tilts more than in the reference (${fmt(Math.abs(p.stu))}° instead of ${fmt(Math.abs(p.ref))}°).` });
     }
   }
 
@@ -190,39 +190,39 @@ function buildFeedback(c: Comparison, ref: TrackAnalysis, stu: TrackAnalysis): F
     const s = SIDE_NAME[side];
     if (Math.abs(p.ref) < 0.03) continue;
     if (p.ratio < 0.6) {
-      out.push({ level: 'warn', text: `Verlagere dein Gewicht auf der ${s} Seite weiter über das Standbein (Hüfte ${fmt(p.stu * 100, 0)} % statt ${fmt(p.ref * 100, 0)} % der Rumpflänge seitlich).` });
+      out.push({ level: 'warn', text: `On the ${s} side, shift your weight further over the standing leg (hip moves sideways ${fmt(p.stu * 100, 0)}% instead of ${fmt(p.ref * 100, 0)}% of torso length).` });
     } else if (p.ratio > 1.7) {
-      out.push({ level: 'info', text: `Auf der ${s} Seite schiebst du die Hüfte weiter heraus als die Referenz.` });
+      out.push({ level: 'info', text: `On the ${s} side you push your hip out further than the reference.` });
     }
   }
 
   const sh = f('shoulderTilt');
   if (sh.stuRange > sh.refRange * 1.5 + 2) {
-    out.push({ level: 'warn', text: `Dein Oberkörper kippt mit (Schulterlinie schwankt um ${fmt(sh.stuRange)}° statt ${fmt(sh.refRange)}°). Halte die Schultern ruhig und bewege nur die Hüfte.` });
+    out.push({ level: 'warn', text: `Your upper body tilts along (shoulder line sways by ${fmt(sh.stuRange)}° instead of ${fmt(sh.refRange)}°). Keep your shoulders still and move only your hips.` });
   }
 
   const kneeL = f('kneeBendL');
   const kneeR = f('kneeBendR');
   const kneeDiff = (avg(kneeL.stu) + avg(kneeR.stu) - avg(kneeL.refMean) - avg(kneeR.refMean)) / 2;
-  if (kneeDiff < -8) out.push({ level: 'warn', text: `Deine Knie sind gestreckter als in der Referenz (≈ ${fmt(-kneeDiff, 0)}° weniger Beugung). Bleib lockerer in den Knien.` });
-  if (kneeDiff > 12) out.push({ level: 'info', text: `Du gehst tiefer in die Knie als die Referenz (≈ ${fmt(kneeDiff, 0)}° mehr Beugung).` });
+  if (kneeDiff < -8) out.push({ level: 'warn', text: `Your knees are straighter than in the reference (≈ ${fmt(-kneeDiff, 0)}° less bend). Keep your knees more relaxed.` });
+  if (kneeDiff > 12) out.push({ level: 'info', text: `You bend your knees more than the reference (≈ ${fmt(kneeDiff, 0)}° more bend).` });
 
   if (Math.abs(c.left - c.right) >= 15) {
-    const weak = c.left < c.right ? 'linke' : 'rechte';
-    out.push({ level: 'warn', text: `Deine ${weak} Seite ist deutlich schwächer (links ${fmt(c.left, 0)} %, rechts ${fmt(c.right, 0)} %). Übe diese Seite gezielt.` });
+    const weak = c.left < c.right ? 'left' : 'right';
+    out.push({ level: 'warn', text: `Your ${weak} side is clearly weaker (left ${fmt(c.left, 0)}%, right ${fmt(c.right, 0)}%). Practice this side specifically.` });
   }
 
   const bpmRef = (8 * 60) / ref.profile.period;
   const bpmStu = (8 * 60) / stu.profile.period;
   if (Math.abs(bpmStu / bpmRef - 1) > 0.12) {
-    out.push({ level: 'info', text: `Dein Tempo (≈ ${fmt(bpmStu, 0)} BPM) weicht von der Referenz (≈ ${fmt(bpmRef, 0)} BPM) ab. Für den Vergleich wird das ausgeglichen.` });
+    out.push({ level: 'info', text: `Your tempo (≈ ${fmt(bpmStu, 0)} BPM) differs from the reference (≈ ${fmt(bpmRef, 0)} BPM). This is compensated for the comparison.` });
   }
 
   const problems = out.some((x) => x.level === 'bad' || x.level === 'warn');
   if (!problems && c.overall >= 85) {
-    out.unshift({ level: 'good', text: 'Sehr gut! Deine Bewegung entspricht weitgehend der Referenz.' });
+    out.unshift({ level: 'good', text: 'Very good! Your movement closely matches the reference.' });
   } else if (!problems) {
-    out.unshift({ level: 'good', text: 'Gut! Keine große Abweichung gefunden. In den Kurven unten siehst du die Feinheiten.' });
+    out.unshift({ level: 'good', text: 'Good! No major deviation found. The curves below show the finer details.' });
   }
   return out;
 }
@@ -230,13 +230,13 @@ function buildFeedback(c: Comparison, ref: TrackAnalysis, stu: TrackAnalysis): F
 function qualityWarnings(name: string, a: TrackAnalysis): string[] {
   const w: string[] = [];
   if (a.clean.detectionRate < 0.85) {
-    w.push(`${name}: Person nur in ${Math.round(a.clean.detectionRate * 100)} % der Frames erkannt.`);
+    w.push(`${name}: person detected in only ${Math.round(a.clean.detectionRate * 100)}% of frames.`);
   }
   if (a.clean.meanVisibility < 0.6) {
-    w.push(`${name}: Körperpunkte schlecht sichtbar. Ganzer Körper im Bild? Enge Kleidung, gutes Licht?`);
+    w.push(`${name}: body points poorly visible. Whole body in frame? Tight-fitting clothes, good lighting?`);
   }
   if (!a.profile.fromBeat && a.profile.confidence < 0.4) {
-    w.push(`${name}: Der Bewegungszyklus ist unregelmäßig, die Zyklus-Erkennung ist unsicher.`);
+    w.push(`${name}: the movement cycle is irregular, so cycle detection is uncertain.`);
   }
   return w;
 }

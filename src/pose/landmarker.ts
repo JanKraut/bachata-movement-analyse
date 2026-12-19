@@ -27,8 +27,8 @@ function installPrivacyGuard(): void {
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (url.origin !== location.origin && url.protocol !== 'blob:' && url.protocol !== 'data:') {
-      console.info(`Blockiert (Datenschutz): Anfrage an ${url.host}`);
-      return Promise.reject(new TypeError('Anfragen an fremde Server sind deaktiviert.'));
+      console.info(`Blocked (privacy): request to ${url.host}`);
+      return Promise.reject(new TypeError('Requests to third-party servers are disabled.'));
     }
     return original(input, init);
   };
@@ -60,7 +60,7 @@ async function create(variant: ModelVariant): Promise<PoseLandmarker> {
     activeDelegate = 'GPU';
     return lm;
   } catch (err) {
-    console.warn('GPU nicht verfügbar, nutze CPU', err);
+    console.warn('GPU not available, using CPU', err);
     const lm = await PoseLandmarker.createFromOptions(fileset, options('CPU'));
     activeDelegate = 'CPU';
     return lm;
