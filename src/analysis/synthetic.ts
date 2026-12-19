@@ -127,7 +127,7 @@ function bodyAt(t: number, env: number, o: Opt): [number, number][] {
 }
 
 /** Knie so platzieren, dass der Winkel Hüfte–Knie–Knöchel im Bild 180° − bend beträgt. */
-function knee(hip: [number, number], ank: [number, number], bend: number, outward: number): [number, number] {
+export function knee(hip: [number, number], ank: [number, number], bend: number, outward: number): [number, number] {
   const mx = (hip[0] + ank[0]) / 2;
   const my = (hip[1] + ank[1]) / 2;
   const dx = ank[0] - hip[0];
@@ -150,7 +150,7 @@ function envelope(t: number, a: number, b: number): number {
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
-function gaussian(seed: number): () => number {
+export function gaussian(seed: number): () => number {
   let s = seed >>> 0 || 1;
   const uni = () => {
     s = (s + 0x6d2b79f5) >>> 0;
