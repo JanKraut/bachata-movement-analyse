@@ -75,6 +75,9 @@ async function getTrack(which: 'ref' | 'stu', label: string, signal: AbortSignal
   const track = await extractPoses(slot.url!, view, {
     ...q,
     signal,
+    onPause: (paused) => {
+      if (paused) setStatus(`${label}: paused – keep this page open and the screen on to continue.`);
+    },
     onProgress: (f) => {
       progress.value = f;
       setStatus(`${label}: Bewegung wird erkannt … ${Math.round(f * 100)} %`);
@@ -84,10 +87,59 @@ async function getTrack(which: 'ref' | 'stu', label: string, signal: AbortSignal
   return track;
 }
 
+/**
+ * Phones have only a few hardware video decoders. The two previews (and the
+ * result player) each hold one, so we release them while frames are extracted.
+ */
+function releasePreviews(): () => void {
+  player?.destroy();
+  player = null;
+  $('results').hidden = true;
+  const restore: (() => void)[] = [];
+  for (const which of ['ref', 'stu'] as const) {
+    const preview = $<HTMLVideoElement>(`${which}-preview`);
+    if (!preview.getAttribute('src')) continue;
+    preview.pause();
+    preview.removeAttribute('src');
+    preview.load();
+    restore.push(() => {
+      if (slots[which].url) preview.src = slots[which].url!;
+    });
+  }
+  return () => restore.forEach((r) => r());
+}
+
+/** Keeps the screen on during the analysis (otherwise phones lock and pause the page). */
+async function keepScreenOn(): Promise<() => void> {
+  const nav = navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } };
+  if (!nav.wakeLock) return () => {};
+  let lock: { release(): Promise<void> } | null = null;
+  let active = true;
+  const acquire = async () => {
+    try {
+      lock = await nav.wakeLock!.request('screen');
+    } catch {
+      /* not allowed (e.g. battery saver) – analysis still works while the page stays visible */
+    }
+  };
+  const onVisible = () => {
+    if (active && !document.hidden) void acquire();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  await acquire();
+  return () => {
+    active = false;
+    document.removeEventListener('visibilitychange', onVisible);
+    void lock?.release().catch(() => {});
+  };
+}
+
 $('analyze').addEventListener('click', async () => {
   abort = new AbortController();
   updateButtons();
   $('cancel').hidden = false;
+  const restorePreviews = releasePreviews();
+  const releaseWakeLock = await keepScreenOn();
   const started = performance.now();
   let stage = 'Referenz';
   try {
@@ -110,6 +162,8 @@ $('analyze').addEventListener('click', async () => {
       setStatus(`${stage}: ${(err as Error).message}`, 'error');
     }
   } finally {
+    releaseWakeLock();
+    restorePreviews();
     abort = null;
     $('cancel').hidden = true;
     $<HTMLProgressElement>('progress').hidden = true;
