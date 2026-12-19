@@ -102,7 +102,8 @@ export function analyzeFootwork(raw: PoseTrack, opts: FootworkOptions = {}): Foo
   const steps = detectSteps(series);
   if (steps.length < 4) {
     throw new FootworkError(
-      'Too few steps detected. Are both feet clearly visible (camera at knee height, nothing in front of the feet)?',
+      `Only ${steps.length} step${steps.length === 1 ? '' : 's'} detected. If the video shows a basic step mostly in place, ` +
+        'choose “Hip movement” at the top. Otherwise check that both feet are clearly visible (camera at knee height, nothing in front of the feet).',
     );
   }
   const range: [number, number] = [
