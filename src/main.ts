@@ -2,6 +2,9 @@ import './style.css';
 import { analyzeTrack, compare, type Comparison, type FeatureResult, type TrackAnalysis } from './analysis/compare';
 import type { BeatInfo } from './analysis/cycle';
 import { synthTrack } from './analysis/synthetic';
+import { analyzeFootwork, compareFootwork } from './analysis/footwork';
+import { DEFAULT_CHOREO, synthChoreo } from './analysis/footwork-synth';
+import { renderChoreoResults } from './render/choreo';
 import type { PoseTrack, View } from './analysis/types';
 import { activeDelegate, extractPoses, type ModelVariant } from './pose/landmarker';
 import { drawCycleChart } from './render/chart';
@@ -25,8 +28,30 @@ const slots: Record<'ref' | 'stu', Slot> = {
   stu: { file: null, url: null, cache: null },
 };
 
-let player: OverlayPlayer | null = null;
+let player: { destroy(): void } | null = null;
 let abort: AbortController | null = null;
+
+type Mode = 'hips' | 'choreo';
+let mode: Mode = 'hips';
+
+function setMode(next: Mode): void {
+  mode = next;
+  document.querySelectorAll<HTMLElement>('[data-mode]').forEach((el) => (el.hidden = el.dataset.mode !== mode));
+  // Fußarbeit braucht 30 Bilder/s: kurze Taps gehen bei 15 Bildern/s verloren
+  const fast = $<HTMLOptionElement>('q-fast');
+  fast.disabled = mode === 'choreo';
+  const quality = $<HTMLSelectElement>('quality');
+  if (mode === 'choreo' && quality.value === 'fast') quality.value = 'standard';
+  player?.destroy();
+  player = null;
+  $('results').hidden = true;
+  $('results').innerHTML = '';
+  setStatus('');
+}
+
+document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) =>
+  r.addEventListener('change', () => r.checked && setMode(r.value as Mode)),
+);
 
 for (const which of ['ref', 'stu'] as const) {
   $<HTMLInputElement>(`${which}-file`).addEventListener('change', (e) => {
@@ -152,14 +177,26 @@ $('analyze').addEventListener('click', async () => {
     stage = 'Your video';
     const stuTrack = await getTrack('stu', 'Your video', abort.signal);
     setStatus('Comparing …');
-    stage = 'Reference';
-    const ref = analyzeTrack(refTrack, readBeat());
-    stage = 'Your video';
-    const stu = analyzeTrack(stuTrack);
-    const cmp = compare(ref, stu);
-    const secs = ((performance.now() - started) / 1000).toFixed(0);
-    setStatus(`Done in ${secs} s · processed locally (${activeDelegate ?? '–'})`);
-    showResults(ref, stu, cmp, slots.stu.url);
+    const done = () =>
+      setStatus(`Done in ${((performance.now() - started) / 1000).toFixed(0)} s · processed locally (${activeDelegate ?? '–'})`);
+    if (mode === 'choreo') {
+      stage = 'Reference';
+      const ref = analyzeFootwork(refTrack);
+      stage = 'Your video';
+      const stu = analyzeFootwork(stuTrack, { mirrored: $<HTMLInputElement>('stu-mirrored').checked });
+      stage = 'Comparison';
+      const cmp = compareFootwork(ref, stu, readBeat());
+      done();
+      showChoreo(ref, stu, cmp, slots.stu.url);
+    } else {
+      stage = 'Reference';
+      const ref = analyzeTrack(refTrack, readBeat());
+      stage = 'Your video';
+      const stu = analyzeTrack(stuTrack);
+      const cmp = compare(ref, stu);
+      done();
+      showResults(ref, stu, cmp, slots.stu.url);
+    }
   } catch (err) {
     if ((err as Error).name === 'AbortError') setStatus('Cancelled.');
     else {
@@ -179,6 +216,7 @@ $('analyze').addEventListener('click', async () => {
 $('cancel').addEventListener('click', () => abort?.abort());
 
 $('demo').addEventListener('click', () => {
+  if (mode === 'choreo') return choreoDemo();
   // Teacher: clean, symmetric movement. Student: weak left side, upper body tilts along.
   const ref = analyzeTrack(synthTrack({ seed: 1, period: 4, duration: 24 }), { bpm: 120, firstCountSec: 0 });
   const stu = analyzeTrack(
@@ -187,6 +225,45 @@ $('demo').addEventListener('click', () => {
   setStatus('Demo: synthetic movement data (clean teacher, student with a weak left side).');
   showResults(ref, stu, compare(ref, stu), null);
 });
+
+/**
+ * Demo for the choreography mode: a 32-count Tradicional sequence. The student dances
+ * a bit slower and starts later, takes smaller side steps, misses the cross (hook) on
+ * count 2, puts weight on a tap, is late once and uses the wrong foot once.
+ */
+function choreoDemo(): void {
+  const at = (beat: number) => DEFAULT_CHOREO.findIndex((s) => s.beat === beat);
+  const ref = analyzeFootwork(synthChoreo({ seed: 1, bpm: 124 }));
+  const stu = analyzeFootwork(
+    synthChoreo({
+      seed: 2,
+      bpm: 116,
+      leadIn: 2.2,
+      stepScale: 0.6,
+      labelSwapProb: 0.01,
+      mistakes: [
+        { index: at(3), kind: 'step' },
+        { index: at(12), late: 0.2 },
+        { index: at(17), to: 'side' },
+        { index: at(26), wrongFoot: true },
+      ],
+    }),
+  );
+  const cmp = compareFootwork(ref, stu, { bpm: 124, firstCountSec: 1.5 });
+  setStatus('Demo: synthetic choreography (32 counts: side basic, forward/back, hook, box). The student makes a few mistakes on purpose.');
+  showChoreo(ref, stu, cmp, null);
+}
+
+function showChoreo(
+  ref: ReturnType<typeof analyzeFootwork>,
+  stu: ReturnType<typeof analyzeFootwork>,
+  cmp: ReturnType<typeof compareFootwork>,
+  stuUrl: string | null,
+): void {
+  player?.destroy();
+  const cleanup = renderChoreoResults($('results'), ref, stu, cmp, stuUrl);
+  player = { destroy: cleanup };
+}
 
 function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, stuUrl: string | null): void {
   player?.destroy();

@@ -625,7 +625,7 @@ function compareCore(ref: FootworkAnalysis, stu: FootworkAnalysis, beat?: BeatIn
     const local = nb.length >= 4 ? median(nb) : 0;
     m.dtLocal = m.dt - local;
     m.timingScore = clamp(1 - Math.max(0, Math.abs(m.dtLocal) - 0.06) / timingTol, 0, 1);
-    m.score = 0.4 * m.timingScore + 0.4 * m.placementScore + 0.2 * (m.kindOk ? 1 : 0.3);
+    m.score = stepScore(m.timingScore, m.placementScore, m.kindOk, m.placementOk);
   }
   const [s0, s1] = [map.toStu(ref.range[0]), map.toStu(ref.range[1])];
   const extras = stu.steps.filter((s) => !used.has(s) && s.t >= s0 && s.t <= s1);
@@ -663,8 +663,16 @@ function scoreMatch(r: Step, s: Step, expected: number, count: string, tol: numb
   let placementScore = clamp(1 - Math.max(0, placeErr - 0.12) / 0.5, 0, 1);
   if (!placementOk) placementScore = Math.min(placementScore, 0.35);
   const kindOk = r.kind === s.kind;
-  const score = (0.4 * timingScore + 0.4 * placementScore + 0.2 * (kindOk ? 1 : 0.3));
+  const score = stepScore(timingScore, placementScore, kindOk, placementOk);
   return { ref: r, stu: s, status: 'ok', expected, dt, dtLocal: dt, placeErr, placementOk, kindOk, timingScore, placementScore, score, count };
+}
+
+/** Gesamtwert eines Schritts; ein echter Fehler (falsche Platzierung, Tap/Schritt verwechselt) ist nie „gut“. */
+function stepScore(timing: number, placement: number, kindOk: boolean, placementOk: boolean): number {
+  let s = 0.4 * timing + 0.4 * placement + 0.2 * (kindOk ? 1 : 0.3);
+  if (!kindOk) s = Math.min(s, 0.6);
+  if (!placementOk) s = Math.min(s, 0.5);
+  return s;
 }
 
 function samePlacementFamily(a: Placement, b: Placement): boolean {
@@ -812,7 +820,7 @@ function buildFeedback(c: ChoreoComparison): ChoreoFeedback[] {
     if (pairs.length < 3) continue;
     const size = (s: Step) => (p === 'side' ? s.lateral : Math.abs(s.fwd));
     const ratio = pairs.reduce((a, m) => a + size(m.stu!), 0) / Math.max(1e-6, pairs.reduce((a, m) => a + size(m.ref), 0));
-    if (ratio < 0.7 || ratio > 1.4) {
+    if (ratio < 0.8 || ratio > 1.25) {
       const what = p === 'side' ? 'side steps' : p === 'forward' ? 'steps forward' : 'steps back';
       out.push({
         level: 'warn',

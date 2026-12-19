@@ -19,12 +19,28 @@
     <header class="top">
       <div class="wrap">
         <h1>Bachata Movement Analysis</h1>
-        <p class="sub">Proof of Concept · Compare your hip movement with your dance teacher's reference</p>
+        <p class="sub">Proof of Concept · Compare your movement with your dance teacher's reference</p>
         <p class="privacy">🔒 Your videos stay on this device. The analysis runs entirely in your browser, nothing is uploaded.</p>
       </div>
     </header>
 
     <main class="wrap">
+      <section class="mode card" role="radiogroup" aria-labelledby="mode-title">
+        <h2 id="mode-title">What do you want to check?</h2>
+        <div class="mode-options">
+          <label class="mode-opt">
+            <input type="radio" name="mode" value="hips" checked />
+            <strong>Hip movement</strong>
+            <small>Repeating basic step (e.g. Bachata Sensual): hip tilt, weight shift, quiet upper body</small>
+          </label>
+          <label class="mode-opt">
+            <input type="radio" name="mode" value="choreo" />
+            <strong>Choreography &amp; footwork</strong>
+            <small>A sequence of steps (e.g. Bachata Tradicional): steps, taps, crosses, timing and foot placement</small>
+          </label>
+        </div>
+      </section>
+
       <section class="inputs">
         <article class="card" id="ref-card">
           <h2><span class="num">1</span> Reference (teacher)</h2>
@@ -43,7 +59,8 @@
           </div>
           <details>
             <summary>Set the beat (optional)</summary>
-            <p class="hint">If left empty, the 8-count cycle is detected automatically from the movement. With a beat, the charts show counts 1–8.</p>
+            <p class="hint" data-mode="hips">If left empty, the 8-count cycle is detected automatically from the movement. With a beat, the charts show counts 1–8.</p>
+            <p class="hint" data-mode="choreo" hidden>If left empty, the beat is estimated from the teacher's steps and the first step counts as “1”. With a beat, every step is labelled with its exact count.</p>
             <div class="row">
               <label>BPM <input type="number" id="ref-bpm" min="60" max="200" step="1" placeholder="e.g. 124" /></label>
               <label>First “1” at <input type="number" id="ref-first" min="0" step="0.05" placeholder="sec" /></label>
@@ -66,14 +83,18 @@
               </select>
             </label>
           </div>
-          <p class="hint">Whole body in frame, camera at hip height, tight-fitting clothes, at least 4 complete 8-count cycles.</p>
+          <label class="check" data-mode="choreo" hidden>
+            <input type="checkbox" id="stu-mirrored" /> My video is mirrored (filmed with the front / selfie camera)
+          </label>
+          <p class="hint" data-mode="hips">Whole body in frame, camera at hip height, tight-fitting clothes, at least 4 complete 8-count cycles.</p>
+          <p class="hint" data-mode="choreo" hidden>Whole body and both feet in frame, camera at knee height and not moving, nothing in front of your feet. Dance the same sequence as the teacher; your tempo may differ.</p>
         </article>
       </section>
 
       <section class="actions card">
         <label>Accuracy
           <select id="quality">
-            <option value="fast">Fast (15 fps)</option>
+            <option value="fast" id="q-fast">Fast (15 fps)</option>
             <option value="standard" selected>Standard (30 fps)</option>
             <option value="precise">Precise (30 fps, large model)</option>
           </select>
