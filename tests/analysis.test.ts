@@ -20,7 +20,7 @@ describe('Zyklus-Erkennung', () => {
   });
 
   it('meldet zu kurze Videos verständlich', () => {
-    expect(() => analyzeTrack(synthTrack({ duration: 4, stillSec: 0.5 }))).toThrow(/Zyklen|kurz|Wiederholungen/);
+    expect(() => analyzeTrack(synthTrack({ duration: 4, stillSec: 0.5 }))).toThrow(/cycles|short|repetitions/);
   });
 });
 
@@ -42,8 +42,8 @@ describe('Vergleich mit der Referenz', () => {
     const tilt = c.features.find((f) => f.def.key === 'hipTilt')!;
     expect(tilt.scoreLeft).toBeLessThan(tilt.scoreRight - 20);
     expect(c.left).toBeLessThan(c.right - 15);
-    expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/linken Seite kippt deine Hüfte zu wenig/);
-    expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/linke Seite ist deutlich schwächer/);
+    expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/left side your hip tilts too little/);
+    expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/left side is clearly weaker/);
   });
 
   it('erkennt eine schwache rechte Seite', () => {
@@ -51,7 +51,7 @@ describe('Vergleich mit der Referenz', () => {
     const stu = analyzeTrack(synthTrack({ seed: 4, hipTiltR: 2, shiftR: 0.08 }));
     const c = compare(ref, stu);
     expect(c.right).toBeLessThan(c.left - 15);
-    expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/rechten Seite kippt deine Hüfte zu wenig/);
+    expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/right side your hip tilts too little/);
   });
 
   it('erkennt einen mitkippenden Oberkörper', () => {
@@ -60,7 +60,7 @@ describe('Vergleich mit der Referenz', () => {
     const c = compare(ref, stu);
     const sh = c.features.find((f) => f.def.key === 'shoulderTilt')!;
     expect(sh.score).toBeLessThan(70);
-    expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/Oberkörper kippt mit/);
+    expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/upper body tilts along/);
   });
 
   it('vergleicht Rückenansicht und Frontansicht gleichwertig', () => {

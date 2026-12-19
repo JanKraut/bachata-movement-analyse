@@ -38,7 +38,7 @@ export function activeRange(s: FeatureSeries): [number, number] {
   const sd = rollingStd(s.hipShift, Math.max(3, Math.round(fps)));
   let max = 0;
   for (let i = 0; i < n; i++) if (sd[i] > max) max = sd[i];
-  if (max <= 0) throw new AnalysisError('Keine Hüftbewegung erkannt.');
+  if (max <= 0) throw new AnalysisError('No hip movement detected.');
   const thr = 0.25 * max;
   let i0 = 0;
   while (i0 < n && !(sd[i0] > thr)) i0++;
@@ -68,7 +68,7 @@ export function estimatePeriod(
   const kMin = Math.max(2, Math.floor(minSec * fps));
   const kMax = Math.min(Math.floor(maxSec * fps), Math.floor(n * 0.7));
   if (kMax <= kMin + 2) {
-    throw new AnalysisError('Video zu kurz: Bitte mindestens zwei komplette 8er-Zyklen tanzen.');
+    throw new AnalysisError('Video too short: please dance at least two complete 8-count cycles.');
   }
   const signals = [s.hipShift, s.hipTilt].map((a) => zNormalize(a.subarray(i0, i1 + 1)));
   const r = new Float64Array(kMax + 2);
@@ -83,7 +83,7 @@ export function estimatePeriod(
   }
   const peaks: number[] = [];
   for (let k = kMin; k <= kMax; k++) if (r[k] > 0 && r[k] >= r[k - 1] && r[k] >= r[k + 1]) peaks.push(k);
-  if (!peaks.length) throw new AnalysisError('Kein wiederkehrender Bewegungszyklus gefunden. Bitte mindestens zwei komplette 8er-Zyklen gleichmäßig tanzen.');
+  if (!peaks.length) throw new AnalysisError('No repeating movement cycle found. Please dance at least two complete 8-count cycles at a steady pace.');
   const best = Math.max(...peaks.map((k) => r[k]));
   const k = peaks.find((p) => r[p] >= 0.85 * best)!;
   // Parabolische Verfeinerung zwischen den Samples
@@ -194,7 +194,7 @@ export function buildProfile(s: FeatureSeries, beat?: BeatInfo): CycleProfile {
   }
   const cycles = (s.t[i1] - s.t[i0]) / period;
   if (cycles < 1.5) {
-    throw new AnalysisError('Zu wenig Wiederholungen: Bitte mindestens zwei komplette 8er-Zyklen tanzen.');
+    throw new AnalysisError('Too few repetitions: please dance at least two complete 8-count cycles.');
   }
   return { period, t0, i0, i1, cycles, confidence, fromBeat, mean, std };
 }
