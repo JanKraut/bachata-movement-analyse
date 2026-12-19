@@ -40,23 +40,23 @@ export class OverlayPlayer {
         <div class="hud"></div>
       </div>
       <div class="player-controls">
-        <button type="button" class="play">▶ Abspielen</button>
+        <button type="button" class="play">▶ Play</button>
         <input type="range" class="seek" min="0" max="${stu.track.duration}" step="0.01" value="0" aria-label="Position">
-        <label>Tempo
+        <label>Speed
           <select class="speed">
-            <option value="0.25">0,25×</option>
-            <option value="0.5">0,5×</option>
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
             <option value="1" selected>1×</option>
           </select>
         </label>
-        <label class="check"><input type="checkbox" class="self" checked> Ich</label>
-        <label class="check"><input type="checkbox" class="ghost" checked> Referenz</label>
-        <button type="button" class="worst">Zur schwächsten Stelle</button>
+        <label class="check"><input type="checkbox" class="self" checked> Me</label>
+        <label class="check"><input type="checkbox" class="ghost" checked> Reference</label>
+        <button type="button" class="worst">Jump to weakest spot</button>
       </div>
       <p class="legend">
-        <span class="sw self"></span> Dein Skelett (Hüftlinie <span class="dot good"></span> passt
-        <span class="dot warn"></span> leicht daneben <span class="dot bad"></span> deutlich daneben)
-        &nbsp; <span class="sw ghost"></span> Referenz in derselben Zyklusphase, auf deine Füße ausgerichtet
+        <span class="sw self"></span> Your skeleton (hip line <span class="dot good"></span> matches
+        <span class="dot warn"></span> slightly off <span class="dot bad"></span> clearly off)
+        &nbsp; <span class="sw ghost"></span> reference in the same cycle phase, aligned to your feet
       </p>`;
     this.canvas = root.querySelector('canvas')!;
     this.canvas.width = Math.round(width * this.k);
@@ -123,7 +123,7 @@ export class OverlayPlayer {
 
   private updatePlayLabel(): void {
     const playing = this.video ? !this.video.paused : this.clock.playing;
-    this.playBtn.textContent = playing ? '❚❚ Pause' : '▶ Abspielen';
+    this.playBtn.textContent = playing ? '❚❚ Pause' : '▶ Play';
   }
 
   private seek(t: number): void {
@@ -193,11 +193,11 @@ export class OverlayPlayer {
       });
     }
 
-    const side = this.cmp.leftMask[bin] ? 'links' : 'rechts';
-    const count = this.ref.profile.fromBeat ? `Zählzeit ${Math.floor(refPhase * 8) + 1}` : `Phase ${Math.round(refPhase * 100)} %`;
+    const side = this.cmp.leftMask[bin] ? 'left' : 'right';
+    const count = this.ref.profile.fromBeat ? `Count ${Math.floor(refPhase * 8) + 1}` : `Phase ${Math.round(refPhase * 100)}%`;
     this.hud.textContent = inActive
-      ? `${count} · Seite ${side} · Hüftneigung ${Math.round(hipScore * 100)} %`
-      : 'Außerhalb der Tanzphase';
+      ? `${count} · ${side} side · hip tilt ${Math.round(hipScore * 100)}%`
+      : 'Outside the dance phase';
 
     const now = performance.now();
     if (now - this.lastPhaseEmit > 80) {

@@ -7,6 +7,8 @@ Der Tanzlehrer stellt Referenzvideos bereit (Front- und Seitenansicht). Der Sch�
 - **Stufe 1:** Feedback, ob die Bewegung stimmt (Score pro Merkmal)
 - **Stufe 2:** Fehleranalyse links/rechts mit Soll/Ist-Overlay
 
+**Sprache:** Die Web-App ist immer auf **Englisch**. Alle sichtbaren Texte (Oberfläche, Feedback, Fehlermeldungen, Diagramme) werden auf Englisch geschrieben, Zahlen im englischen Format (`4.6°`, `66%`). Details in [CLAUDE.md](CLAUDE.md). Diese Dokumentation bleibt auf Deutsch.
+
 **Live-Demo:** <https://jankraut.github.io/bachata-movement-analyse/> (wird bei jedem Push auf `main` automatisch neu gebaut)
 
 ## Dokumentation
@@ -27,13 +29,13 @@ Dann im Browser <http://localhost:5173> öffnen (am besten Chrome oder Edge).
 
 Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach `public/models/` und kopiert die WebAssembly-Laufzeit nach `public/mediapipe/`. Danach liefert die App alles selbst aus. Zur Laufzeit gibt es **keine** Verbindung zu fremden Servern.
 
-**Ausprobieren ohne eigene Videos:** Auf „Demo mit Beispieldaten“ klicken. Das zeigt das Ergebnis für künstliche Bewegungsdaten (Lehrer sauber, Schüler mit schwacher linker Seite).
+**Ausprobieren ohne eigene Videos:** Auf „Demo with sample data“ klicken. Das zeigt das Ergebnis für künstliche Bewegungsdaten (Lehrer sauber, Schüler mit schwacher linker Seite).
 
 **Mit Videos:**
 
-1. Referenzvideo des Lehrers wählen, Ansicht einstellen (Front/Rücken). Optional BPM und Zeitpunkt der ersten „1“ angeben.
+1. Referenzvideo des Lehrers wählen („Reference“), Ansicht einstellen (Front/Rücken). Optional BPM und Zeitpunkt der ersten „1“ angeben.
 2. Eigenes Video wählen, Ansicht einstellen.
-3. „Analysieren“. Die Erkennung läuft Bild für Bild und dauert je nach Gerät etwa so lange wie das Video oder kürzer.
+3. „Analyze“. Die Erkennung läuft Bild für Bild und dauert je nach Gerät etwa so lange wie das Video oder kürzer.
 
 **Für andere Geräte im WLAN (z. B. Handy):** `npm run build` und danach `npx vite preview --host`, dann die angezeigte Netzwerk-Adresse auf dem Handy öffnen.
 
@@ -45,7 +47,7 @@ Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach 
 | Merkmale | Hüftneigung, Gewichtsverlagerung (Hüfte über Standbein), Oberkörper-Isolation (Schulterlinie), Kniebeugung links/rechts |
 | Zyklus | 8er-Zyklus automatisch aus der Bewegung erkannt (oder per BPM vorgegeben), Tempo und Startpunkt werden ausgeglichen |
 | Bewertung | Score gesamt, **Seite links / rechts**, je Merkmal; Toleranz aus der natürlichen Streuung der Referenz |
-| Feedback | Konkrete Hinweise, z. B. „Auf der linken Seite kippt deine Hüfte zu wenig: 4,6° statt 9,0°“ |
+| Feedback | Konkrete Hinweise auf Englisch, z. B. „On the left side your hip tilts too little: 4.6° instead of 9.0°“ |
 | Overlay | Eigenes Skelett (Hüftlinie grün/gelb/rot) + Referenz-„Geist“ in derselben Zyklusphase, Zeitlupe, Sprung zur schwächsten Stelle |
 | Kurven | Durchschnittszyklus Soll gegen Ist je Merkmal, mit markierten Problemstellen |
 

@@ -27,8 +27,8 @@ function installPrivacyGuard(): void {
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (url.origin !== location.origin && url.protocol !== 'blob:' && url.protocol !== 'data:') {
-      console.info(`Blockiert (Datenschutz): Anfrage an ${url.host}`);
-      return Promise.reject(new TypeError('Anfragen an fremde Server sind deaktiviert.'));
+      console.info(`Blocked (privacy): request to ${url.host}`);
+      return Promise.reject(new TypeError('Requests to third-party servers are disabled.'));
     }
     return original(input, init);
   };
@@ -60,7 +60,7 @@ async function create(variant: ModelVariant): Promise<PoseLandmarker> {
     activeDelegate = 'GPU';
     return lm;
   } catch (err) {
-    console.warn('GPU nicht verfügbar, nutze CPU', err);
+    console.warn('GPU not available, using CPU', err);
     const lm = await PoseLandmarker.createFromOptions(fileset, options('CPU'));
     activeDelegate = 'CPU';
     return lm;
@@ -85,14 +85,14 @@ export async function extractPoses(url: string, view: View, opts: ExtractOptions
   await once(video, 'loadeddata');
   const duration = await resolveDuration(video);
   const { videoWidth: width, videoHeight: height } = video;
-  if (!width || !height) throw new Error('Video konnte nicht gelesen werden.');
+  if (!width || !height) throw new Error('Could not read the video.');
 
   const frames: PoseFrame[] = [];
   const step = 1 / opts.fps;
   const count = Math.max(1, Math.floor(duration * opts.fps));
   const base = lastTimestamp + 1000;
   for (let i = 0; i < count; i++) {
-    if (opts.signal?.aborted) throw new DOMException('Abgebrochen', 'AbortError');
+    if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     const t = i * step;
     await seek(video, t);
     const ts = base + Math.round(t * 1000);
@@ -114,7 +114,7 @@ export async function extractPoses(url: string, view: View, opts: ExtractOptions
 function once(el: HTMLMediaElement, ev: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const ok = () => (cleanup(), resolve());
-    const fail = () => (cleanup(), reject(new Error('Videoformat wird von diesem Browser nicht unterstützt.')));
+    const fail = () => (cleanup(), reject(new Error('This video format is not supported by this browser.')));
     const cleanup = () => {
       el.removeEventListener(ev, ok);
       el.removeEventListener('error', fail);
