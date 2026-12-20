@@ -59,7 +59,7 @@ Oben auf der Seite wählbar. Für Schrittfolgen statt eines sich wiederholenden 
 |---|---|
 | Bein-Zuordnung | Links/rechts wird über die Bewegung verfolgt, nicht über die Lage im Bild: Gekreuzte Füße (Hook) bleiben richtig zugeordnet, kurzes Vertauschen durch das Pose-Modell wird korrigiert |
 | Schritte | Ein Fuß schwingt und setzt auf. **Schritt oder Tap** entscheidet das Gewicht: Bewegt sich danach derselbe Fuß weiter und bleibt die Hüfte über dem anderen Fuß, war es ein Tap |
-| Platzierung | Seitlich, vorn, hinten, Füße zusammen, vorn/hinten kreuzen (relativ zum Standbein) |
+| Platzierung | Seitlich, vorn, hinten, Füße zusammen, vorn/hinten kreuzen (relativ zum Standbein). Schrittgrößen werden an der **Beinlänge** gemessen, damit unterschiedliche Körpergrößen und Proportionen (z. B. längere Beine) fair verglichen werden |
 | Zeitliche Angleichung | Erst Tempo und Start fürs ganze Video, dann Feinabgleich per Dynamic Time Warping. Tempo und Startpunkt dürfen abweichen |
 | Bewertung | Score gesamt, Schritte, Timing, Fußplatzierung; je Schritt mit Zählzeit (aus BPM oder aus den Schritten des Lehrers geschätzt) |
 | Feedback | Z. B. „Count 2 at 0:11.0 (right foot): should be crossing behind, yours is a step to the side.“, fehlende Schritte, falscher Fuß, Tap statt Schritt, systematisch zu spät, zu kleine Schritte, Verdacht auf gespiegeltes Video (Selfie-Kamera) |

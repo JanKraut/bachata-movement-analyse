@@ -58,6 +58,8 @@ export interface ChoreoSynthOptions {
   view?: View;
   /** Faktor für die Schrittweite seitlich/vorn/hinten */
   stepScale?: number;
+  /** Faktor für die Beinlänge (Körperbau), Rumpf bleibt gleich */
+  legScale?: number;
   mistakes?: ChoreoMistake[];
   /** Wahrscheinlichkeit pro Frame, dass das Modell die Beine kurz vertauscht */
   labelSwapProb?: number;
@@ -92,6 +94,7 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
     fps: 30,
     view: 'front' as View,
     stepScale: 1,
+    legScale: 1,
     mistakes: [] as ChoreoMistake[],
     labelSwapProb: 0,
     positionalLabels: false,
@@ -143,7 +146,7 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
   let swapLeft = 0;
   for (let i = 0; i < n; i++) {
     const t = i / opt.fps;
-    const P = bodyAt(t, moves, beatLen);
+    const P = bodyAt(t, moves, beatLen, opt.legScale);
     let lm: Landmark[] = P.map(([X, Y, F]) => {
       const px = opt.width / 2 + sx * X * opt.torsoPx;
       const py = opt.height * 0.9 - Y * opt.torsoPx + fs * F * DEPTH_GAIN * opt.torsoPx;
@@ -231,13 +234,13 @@ function weightLeft(t: number, moves: Move[], beatLen: number): number {
 }
 
 /** Punkte im Tänzer-Koordinatensystem: [X, Höhe Y, Tiefe F], Einheit Rumpflänge. */
-function bodyAt(t: number, moves: Move[], beatLen: number): [number, number, number][] {
+function bodyAt(t: number, moves: Move[], beatLen: number, legScale: number): [number, number, number][] {
   const l = footAt('L', t, moves);
   const r = footAt('R', t, moves);
   const wl = weightLeft(t, moves, beatLen);
   const hipX = r.pos[0] + (l.pos[0] - r.pos[0]) * wl;
   const hipF = r.pos[1] + (l.pos[1] - r.pos[1]) * wl;
-  const hipY = 1.8;
+  const hipY = 1.8 * legScale;
   const tilt = (wl - 0.5) * 0.12;
   const hipL: [number, number] = [hipX + 0.25, hipY + tilt];
   const hipR: [number, number] = [hipX - 0.25, hipY - tilt];

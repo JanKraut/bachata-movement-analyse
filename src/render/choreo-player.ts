@@ -53,7 +53,7 @@ export class ChoreoPlayer {
   private playBtn: HTMLButtonElement;
   private hud: HTMLElement;
   private issues: number[];
-  private torsoRatio: number;
+  private scale: number;
   private lastEmit = 0;
 
   constructor(
@@ -66,7 +66,8 @@ export class ChoreoPlayer {
   ) {
     const { width, height } = stu.track;
     this.k = Math.min(1, MAX_CANVAS / Math.max(width, height));
-    this.torsoRatio = stu.torso / ref.torso;
+    // Geist auf die Körpergröße des Schülers skalieren (über die Beinlänge)
+    this.scale = stu.unit / ref.unit;
     this.issues = cmp.matches
       .filter((m) => matchGrade(m) !== 'good')
       .map(stuTime)
@@ -220,7 +221,7 @@ export class ChoreoPlayer {
     const rx = (gl[0] + gr[0]) / 2;
     const ry = Math.max(gl[1], gr[1]);
     const mirror = this.ref.sx !== this.stu.sx ? -1 : 1;
-    const s = this.torsoRatio;
+    const s = this.scale;
     return rp.map((p) => (p ? [ax + mirror * (p[0] - rx) * s, ay + (p[1] - ry) * s] : null));
   }
 

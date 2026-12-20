@@ -109,6 +109,17 @@ describe('Footwork: comparison with the reference', () => {
     expect(text).toMatch(/Count 4 at .*only taps here/);
   });
 
+  it('judges step size relative to leg length, not to torso length', () => {
+    // Längere Beine, entsprechend größere Schritte: gleiche Technik, kein Hinweis auf zu große Schritte
+    const long = analyzeFootwork(synthChoreo({ seed: 14, legScale: 1.3, stepScale: 1.3 }));
+    const c = compareFootwork(ref(), long);
+    expect(c.feedback.map((f) => f.text).join('\n')).not.toMatch(/bigger|smaller/);
+    expect(c.overall).toBeGreaterThan(92);
+    // Gleiche absolute Schrittweite bei längeren Beinen ist im Verhältnis kleiner
+    const same = compareFootwork(ref(), analyzeFootwork(synthChoreo({ seed: 15, legScale: 1.4 })));
+    expect(same.feedback.map((f) => f.text).join('\n')).toMatch(/side steps are smaller/);
+  });
+
   it('reports smaller side steps', () => {
     const c = compareFootwork(ref(), analyzeFootwork(synthChoreo({ seed: 8, stepScale: 0.4 })));
     expect(c.feedback.map((f) => f.text).join('\n')).toMatch(/side steps are smaller/);

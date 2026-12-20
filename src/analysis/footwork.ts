@@ -29,6 +29,9 @@ export const DEPTH_GAIN = 0.25;
 /** Mindestschwellen der Fußgeschwindigkeit in Rumpflängen pro Sekunde (werden ans Rauschen angepasst) */
 const V_HIGH_MIN = 0.8;
 const V_LOW_MIN = 0.3;
+/** Typisches Verhältnis Beinlänge (Hüfte bis Knöchel) zu Rumpflänge (Schulter- bis Hüftmitte) */
+export const LEG_PER_TORSO = 1.73;
+
 /** Mindestweg eines Schritts in Rumpflängen */
 const MIN_TRAVEL = 0.1;
 
@@ -67,7 +70,13 @@ export interface FootSeries {
 export interface FootworkAnalysis {
   track: PoseTrack;
   clean: CleanTrack;
-  /** Mediane Rumpflänge in Pixeln */
+  /**
+   * Körpermaß in Pixeln, auf das alle Längen bezogen werden: Beinlänge / LEG_PER_TORSO.
+   * Bei üblichen Proportionen entspricht das etwa der Rumpflänge. Bezug ist das Bein,
+   * weil Schrittgrößen vor allem von der Beinlänge abhängen.
+   */
+  unit: number;
+  /** Mediane Rumpflänge in Pixeln (nur zur Information) */
   torso: number;
   /** +1 = Bildrechts ist die linke Seite des Tänzers */
   sx: number;
@@ -98,7 +107,9 @@ export function analyzeFootwork(raw: PoseTrack, opts: FootworkOptions = {}): Foo
     );
   }
   const torso = medianTorso(clean);
-  const series = buildSeries(clean, torso, sx, raw.view === 'front' ? 1 : -1);
+  const leg = legLength(clean);
+  const unit = leg > 0 ? leg / LEG_PER_TORSO : torso;
+  const series = buildSeries(clean, unit, sx, raw.view === 'front' ? 1 : -1);
   const steps = detectSteps(series);
   if (steps.length < 4) {
     throw new FootworkError(
@@ -110,7 +121,7 @@ export function analyzeFootwork(raw: PoseTrack, opts: FootworkOptions = {}): Foo
     Math.max(series.t[0], steps[0].tLift - 0.5),
     Math.min(series.t[series.t.length - 1], steps[steps.length - 1].t + 0.5),
   ];
-  return { track, clean, torso, sx, series, steps, range, identityFixes: fixes };
+  return { track, clean, unit, torso, sx, series, steps, range, identityFixes: fixes };
 }
 
 /* ------------------------------------------------------------------ */
@@ -268,6 +279,22 @@ function medianTorso(c: CleanTrack): number {
   return v.length ? Math.max(1, v[Math.floor(v.length / 2)]) : 1;
 }
 
+/**
+ * Beinlänge Hüfte–Knöchel in Pixeln. Oberes Quartil über alle Frames, weil gebeugte Knie
+ * die Strecke verkürzen; so kommt sie dem gestreckten Bein nahe.
+ */
+function legLength(c: CleanTrack): number {
+  const v: number[] = [];
+  for (let i = 0; i < c.t.length; i++) {
+    if (!c.valid[i]) continue;
+    const l = Math.hypot(c.x[LM.L_HIP][i] - c.x[LM.L_ANKLE][i], c.y[LM.L_HIP][i] - c.y[LM.L_ANKLE][i]);
+    const r = Math.hypot(c.x[LM.R_HIP][i] - c.x[LM.R_ANKLE][i], c.y[LM.R_HIP][i] - c.y[LM.R_ANKLE][i]);
+    if (Number.isFinite(l) && Number.isFinite(r)) v.push((l + r) / 2);
+  }
+  v.sort((a, b) => a - b);
+  return v.length ? v[Math.floor(v.length * 0.75)] : 0;
+}
+
 function footPoint(c: CleanTrack, side: Foot, i: number): [number, number] {
   let x = 0;
   let y = 0;
@@ -282,7 +309,8 @@ function footPoint(c: CleanTrack, side: Foot, i: number): [number, number] {
   return n ? [x / n, y / n] : [NaN, NaN];
 }
 
-function buildSeries(c: CleanTrack, torso: number, sx: number, fs: number): FootSeries {
+function buildSeries(c: CleanTrack, unit: number, sx: number, fs: number): FootSeries {
+  const torso = unit;
   const n = c.t.length;
   const mk = () => new Float64Array(n).fill(NaN);
   const s: FootSeries = {
