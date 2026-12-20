@@ -142,7 +142,15 @@ function supportsFrameCallback(): boolean {
 
 function toLandmarks(res: ReturnType<PoseLandmarker['detectForVideo']>): Landmark[] | null {
   const pose = res.landmarks[0];
-  return pose ? pose.map((p) => ({ x: p.x, y: p.y, z: p.z, v: p.visibility ?? 1 })) : null;
+  if (!pose) return null;
+  // 3D-Weltkoordinaten (Meter) für echte Gelenkwinkel, auch wenn das Knie zur Kamera zeigt
+  const world = res.worldLandmarks?.[0];
+  return pose.map((p, k) => {
+    const w = world?.[k];
+    const lm: Landmark = { x: p.x, y: p.y, z: p.z, v: p.visibility ?? 1 };
+    if (w) lm.w = [w.x, w.y, w.z];
+    return lm;
+  });
 }
 
 /** Spielt das Video Bild für Bild ab (per Seek) und erkennt in jedem Bild die Pose. */

@@ -1,7 +1,7 @@
 import './style.css';
 import { analyzeTrack, compare, type Comparison, type FeatureResult, type TrackAnalysis } from './analysis/compare';
 import type { BeatInfo } from './analysis/cycle';
-import { synthTrack } from './analysis/synthetic';
+import { synthSideTrack, synthTrack } from './analysis/synthetic';
 import { analyzeFootwork, compareFootwork } from './analysis/footwork';
 import { DEFAULT_CHOREO, synthChoreo } from './analysis/footwork-synth';
 import { renderChoreoResults } from './render/choreo';
@@ -42,6 +42,13 @@ function setMode(next: Mode): void {
   fast.disabled = mode === 'choreo';
   const quality = $<HTMLSelectElement>('quality');
   if (mode === 'choreo' && quality.value === 'fast') quality.value = 'standard';
+  // Die Choreografie-Auswertung braucht links/rechts: Seitenansicht nur für die Hüftbewegung
+  for (const which of ['ref', 'stu'] as const) {
+    const sel = $<HTMLSelectElement>(`${which}-view`);
+    const side = sel.querySelector<HTMLOptionElement>('option[value="side"]')!;
+    side.disabled = mode === 'choreo';
+    if (mode === 'choreo' && sel.value === 'side') sel.value = 'front';
+  }
   player?.destroy();
   player = null;
   $('results').hidden = true;
@@ -217,6 +224,7 @@ $('cancel').addEventListener('click', () => abort?.abort());
 
 $('demo').addEventListener('click', () => {
   if (mode === 'choreo') return choreoDemo();
+  if ($<HTMLSelectElement>('ref-view').value === 'side') return sideDemo();
   // Teacher: clean, symmetric movement. Student: weak left side, upper body tilts along.
   const ref = analyzeTrack(synthTrack({ seed: 1, period: 4, duration: 24 }), { bpm: 120, firstCountSec: 0 });
   const stu = analyzeTrack(
@@ -225,6 +233,14 @@ $('demo').addEventListener('click', () => {
   setStatus('Demo: synthetic movement data (clean teacher, student with a weak left side).');
   showResults(ref, stu, compare(ref, stu), null);
 });
+
+/** Side-view demo: the student keeps the knees too straight, stays flat and leans forward. */
+function sideDemo(): void {
+  const ref = analyzeTrack(synthSideTrack({ seed: 1, period: 4, duration: 24 }), { bpm: 120, firstCountSec: 1.5 });
+  const stu = analyzeTrack(synthSideTrack({ seed: 2, period: 4.3, phaseSec: 0.8, kneeBend: 5, kneeExtra: 7, lean: 11, facing: -1, duration: 22 }));
+  setStatus('Demo: synthetic side view (student with straight knees, little bounce and leaning forward).');
+  showResults(ref, stu, compare(ref, stu), null);
+}
 
 /**
  * Demo for the choreography mode: a 32-count Tradicional sequence. The student dances
@@ -277,8 +293,14 @@ function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, st
     <h2>Result</h2>
     <div class="scores">
       <div class="score ${grade(cmp.overall)}"><span>Overall</span><strong>${pct(cmp.overall)}</strong></div>
-      <div class="score ${grade(cmp.left)}"><span>Left side</span><strong>${pct(cmp.left)}</strong></div>
-      <div class="score ${grade(cmp.right)}"><span>Right side</span><strong>${pct(cmp.right)}</strong></div>
+      ${
+        cmp.sides
+          ? `<div class="score ${grade(cmp.left)}"><span>Left side</span><strong>${pct(cmp.left)}</strong></div>
+      <div class="score ${grade(cmp.right)}"><span>Right side</span><strong>${pct(cmp.right)}</strong></div>`
+          : cmp.features
+              .map((f) => `<div class="score ${grade(f.score)}"><span>${esc(f.def.short[0].toUpperCase() + f.def.short.slice(1))}</span><strong>${pct(f.score)}</strong></div>`)
+              .join('')
+      }
     </div>
     ${cmp.warnings.length ? `<ul class="warnings">${cmp.warnings.map((w) => `<li>⚠️ ${esc(w)}</li>`).join('')}</ul>` : ''}
     <ul class="feedback">${cmp.feedback.map((f) => `<li class="${f.level}">${esc(f.text)}</li>`).join('')}</ul>
@@ -288,10 +310,19 @@ function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, st
 
     <h3>Features in detail</h3>
     <table class="features">
-      <thead><tr><th>Feature</th><th>Overall</th><th>Left</th><th>Right</th></tr></thead>
-      <tbody>${cmp.features.map((f) => row(f)).join('')}</tbody>
+      <thead><tr><th>Feature</th><th>Overall</th>${cmp.sides ? '<th>Left</th><th>Right</th>' : ''}</tr></thead>
+      <tbody>${cmp.features.map((f) => row(f, cmp.sides)).join('')}</tbody>
     </table>
-    <p class="hint">“Left/Right” = the phase in which the hip is over the left or right leg (from the dancer’s point of view).</p>
+    ${
+      cmp.sides
+        ? '<p class="hint">“Left/Right” = the phase in which the hip is over the left or right leg (from the dancer’s point of view).</p>'
+        : '<p class="hint">Side view: left and right can’t be told apart reliably from the side, so knee bend is the average of both knees.</p>'
+    }
+    ${
+      cmp.sides
+        ? '<p class="hint">Knee bend from the front or back is an estimate. For exact knee angles, bounce and posture, compare side-view videos.</p>'
+        : ''
+    }
 
     <div class="charts">${cmp.features
       .map(
@@ -333,6 +364,7 @@ function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, st
           scale: f.def.scale,
           unit: f.def.unit,
           counts: ref.profile.fromBeat,
+          sides: cmp.sides,
         },
         cursor,
       );
@@ -351,9 +383,9 @@ function showResults(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Comparison, st
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function row(f: FeatureResult): string {
+function row(f: FeatureResult, sides: boolean): string {
   const cell = (v: number) => `<td class="${v >= 80 ? 'good' : v >= 60 ? 'warn' : 'bad'}">${Math.round(v)}%</td>`;
-  return `<tr><td>${esc(f.def.label)}</td>${cell(f.score)}${cell(f.scoreLeft)}${cell(f.scoreRight)}</tr>`;
+  return `<tr><td>${esc(f.def.label)}</td>${cell(f.score)}${sides ? cell(f.scoreLeft) + cell(f.scoreRight) : ''}</tr>`;
 }
 
 function fmt(v: number, d = 2): string {

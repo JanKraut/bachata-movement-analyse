@@ -33,7 +33,7 @@ Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach 
 
 **Mit Videos:**
 
-1. Referenzvideo des Lehrers wählen („Reference“), Ansicht einstellen (Front/Rücken). Optional BPM und Zeitpunkt der ersten „1“ angeben.
+1. Referenzvideo des Lehrers wählen („Reference“), Ansicht einstellen (Front/Rücken/Seite). Optional BPM und Zeitpunkt der ersten „1“ angeben.
 2. Eigenes Video wählen, Ansicht einstellen.
 3. „Analyze“. Die Erkennung läuft Bild für Bild und dauert je nach Gerät etwa so lange wie das Video oder kürzer.
 
@@ -44,9 +44,9 @@ Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach 
 | | |
 |---|---|
 | Pose-Erkennung | MediaPipe Pose Landmarker (lite/full), lokal per WebAssembly + GPU |
-| Merkmale | Hüftneigung, Gewichtsverlagerung (Hüfte über Standbein), Oberkörper-Isolation (Schulterlinie), Kniebeugung links/rechts |
-| Zyklus | 8er-Zyklus automatisch aus der Bewegung erkannt (oder per BPM vorgegeben), Tempo und Startpunkt werden ausgeglichen |
-| Bewertung | Score gesamt, **Seite links / rechts**, je Merkmal; Toleranz aus der natürlichen Streuung der Referenz |
+| Merkmale | Front/Rücken: Hüftneigung, Gewichtsverlagerung (Hüfte über Standbein), Oberkörper-Isolation (Schulterlinie), Kniebeugung links/rechts (mit MediaPipe-3D-Weltkoordinaten geschätzt, sonst Bildwinkel). Seite: Kniebeugung (beide Knie gemittelt), Auf und Ab der Hüfte, Oberkörperneigung |
+| Zyklus | 8er-Zyklus automatisch aus der Bewegung erkannt (oder per BPM vorgegeben), Tempo und Startpunkt werden ausgeglichen. Seitenansicht: Schlag aus dem Auf und Ab pro Schritt, Zyklus = 8 Schläge |
+| Bewertung | Score gesamt, **Seite links / rechts** (nur Front/Rücken), je Merkmal; Toleranz aus der natürlichen Streuung der Referenz. Seiten- und Frontansicht werden nicht miteinander verglichen |
 | Feedback | Konkrete Hinweise auf Englisch, z. B. „On the left side your hip tilts too little: 4.6° instead of 9.0°“ |
 | Overlay | Eigenes Skelett (Hüftlinie grün/gelb/rot) + Referenz-„Geist“ in derselben Zyklusphase, Zeitlupe, Sprung zur schwächsten Stelle |
 | Kurven | Durchschnittszyklus Soll gegen Ist je Merkmal, mit markierten Problemstellen |
@@ -73,7 +73,8 @@ Oben auf der Seite wählbar. Für Schrittfolgen statt eines sich wiederholenden 
 
 ### Grenzen (bewusst, Phase 0)
 
-- Nur Front- und Rückenansicht, die Seitenansicht folgt in Phase 3.
+- Seitenansicht nur im Modus Hüftbewegung. Links/rechts ist von der Seite nicht zuverlässig unterscheidbar, deshalb dort nur seitenunabhängige Merkmale. Noch nicht an echten Seitenvideos kalibriert (Toleranzen für Auf und Ab und Haltung sind Annahmen).
+- Kniebeugung von vorn ist eine 3D-Schätzung des Pose-Modells, genauer ist die Seitenansicht.
 - Die Auswertung läuft im Haupt-Thread. Bei langen Videos reagiert die Seite währenddessen träge (Ausbau: Web Worker).
 - Die Hüftpunkte werden geschätzt. Weite Kleidung und schlechtes Licht verschlechtern das Ergebnis.
 - Die Schwellwerte für Score und Hinweise sind erste Annahmen und müssen mit dem Tanzlehrer an echten Videos kalibriert werden.

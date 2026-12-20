@@ -1,4 +1,4 @@
-import { CORE_POINTS, LANDMARK_COUNT, type PoseTrack } from './types';
+import { CORE_POINTS, LANDMARK_COUNT, LM, type PoseTrack } from './types';
 
 /**
  * Aufbereitete Bewegungsdaten: pro Landmark eine Zeitreihe in Pixelkoordinaten,
@@ -8,7 +8,15 @@ export interface CleanTrack {
   t: Float64Array;
   x: Float64Array[];
   y: Float64Array[];
-  /** 1, wenn alle Kernpunkte im Frame verfügbar sind */
+  /**
+   * 3D-Weltkoordinaten (Meter) pro Landmark, geglättet wie x/y.
+   * null, wenn das Video keine 3D-Daten enthält (z. B. synthetische Daten).
+   */
+  world: { x: Float64Array[]; y: Float64Array[]; z: Float64Array[] } | null;
+  /**
+   * 1, wenn die Kernpunkte im Frame verfügbar sind. In der Seitenansicht reicht
+   * ein vollständiges Bein, weil das hintere Bein oft verdeckt ist.
+   */
   valid: Uint8Array;
   /** Anteil der Frames, in denen eine Person erkannt wurde */
   detectionRate: number;
@@ -37,6 +45,18 @@ export function cleanTrack(track: PoseTrack, opts: CleanOptions = {}): CleanTrac
     y.push(new Float64Array(n).fill(NaN));
   }
 
+  const hasWorld = track.frames.some((f) => f.lm?.[LM.L_HIP]?.w);
+  const wx: Float64Array[] = [];
+  const wy: Float64Array[] = [];
+  const wz: Float64Array[] = [];
+  if (hasWorld) {
+    for (let k = 0; k < LANDMARK_COUNT; k++) {
+      wx.push(new Float64Array(n).fill(NaN));
+      wy.push(new Float64Array(n).fill(NaN));
+      wz.push(new Float64Array(n).fill(NaN));
+    }
+  }
+
   let detected = 0;
   let visSum = 0;
   let visCount = 0;
@@ -53,23 +73,45 @@ export function cleanTrack(track: PoseTrack, opts: CleanOptions = {}): CleanTrac
       if (!p || p.v < minVis) continue;
       x[k][i] = p.x * track.width;
       y[k][i] = p.y * track.height;
+      if (hasWorld && p.w) {
+        wx[k][i] = p.w[0];
+        wy[k][i] = p.w[1];
+        wz[k][i] = p.w[2];
+      }
     }
   });
 
+  const smooth = (a: Float64Array) => movingAverage(interpolateGaps(a, maxGap), smoothWin);
   for (let k = 0; k < LANDMARK_COUNT; k++) {
-    x[k] = movingAverage(interpolateGaps(x[k], maxGap), smoothWin);
-    y[k] = movingAverage(interpolateGaps(y[k], maxGap), smoothWin);
+    x[k] = smooth(x[k]);
+    y[k] = smooth(y[k]);
+    if (hasWorld) {
+      wx[k] = smooth(wx[k]);
+      wy[k] = smooth(wy[k]);
+      wz[k] = smooth(wz[k]);
+    }
   }
 
+  const has = (k: number, i: number) => Number.isFinite(x[k][i]) && Number.isFinite(y[k][i]);
+  const leg = (h: number, k: number, a: number, i: number) => has(h, i) && has(k, i) && has(a, i);
   const valid = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    valid[i] = CORE_POINTS.every((k) => Number.isFinite(x[k][i]) && Number.isFinite(y[k][i])) ? 1 : 0;
+    valid[i] =
+      track.view === 'side'
+        ? (has(LM.L_SHOULDER, i) || has(LM.R_SHOULDER, i)) &&
+          (leg(LM.L_HIP, LM.L_KNEE, LM.L_ANKLE, i) || leg(LM.R_HIP, LM.R_KNEE, LM.R_ANKLE, i))
+          ? 1
+          : 0
+        : CORE_POINTS.every((k) => has(k, i))
+          ? 1
+          : 0;
   }
 
   return {
     t,
     x,
     y,
+    world: hasWorld ? { x: wx, y: wy, z: wz } : null,
     valid,
     detectionRate: n ? detected / n : 0,
     meanVisibility: visCount ? visSum / visCount : 0,

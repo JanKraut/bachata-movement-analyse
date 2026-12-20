@@ -10,6 +10,8 @@ export interface CycleChartData {
   unit: string;
   /** true = Achse in Zählzeiten 1–8, sonst Phase in % */
   counts: boolean;
+  /** false = keine Einfärbung nach linker/rechter Seite (Seitenansicht) */
+  sides?: boolean;
 }
 
 const C = {
@@ -56,9 +58,11 @@ export function drawCycleChart(canvas: HTMLCanvasElement, d: CycleChartData, cur
   const Y = (v: number) => pad.t + h - ((v * s - lo) / (hi - lo)) * h;
 
   // Seitenbereiche
-  for (let b = 0; b < BINS; b++) {
-    ctx.fillStyle = d.leftMask[b] ? C.left : C.right;
-    ctx.fillRect(X(b), pad.t, w / BINS + 0.5, h);
+  if (d.sides !== false) {
+    for (let b = 0; b < BINS; b++) {
+      ctx.fillStyle = d.leftMask[b] ? C.left : C.right;
+      ctx.fillRect(X(b), pad.t, w / BINS + 0.5, h);
+    }
   }
   // Problemstellen markieren
   for (let b = 0; b < BINS; b++) {
@@ -105,7 +109,7 @@ export function drawCycleChart(canvas: HTMLCanvasElement, d: CycleChartData, cur
   // Seiten-Beschriftung je zusammenhängendem Abschnitt
   ctx.textAlign = 'center';
   let start = 0;
-  for (let b = 1; b <= BINS; b++) {
+  for (let b = 1; b <= BINS && d.sides !== false; b++) {
     if (b < BINS && d.leftMask[b] === d.leftMask[start]) continue;
     if (b - start >= 6) ctx.fillText(d.leftMask[start] ? 'Left side' : 'Right side', X((start + b) / 2), 4);
     start = b;
