@@ -185,6 +185,20 @@ summary {
   color: var(--muted);
   margin: 8px 0 0;
 }
+.hint-list {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 8px 0 0;
+  padding-left: 1.2em;
+  line-height: 1.45;
+}
+.hint-list li + li {
+  margin-top: 4px;
+}
+.hint-list strong {
+  color: var(--text, inherit);
+  font-weight: 600;
+}
 
 .actions {
   display: flex;

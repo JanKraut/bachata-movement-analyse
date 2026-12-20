@@ -48,6 +48,25 @@
             <input type="file" accept="video/*" id="ref-file" />
             <span>Choose video …</span>
           </label>
+          <details class="rec-guide">
+            <summary>💡 How to record the best reference video</summary>
+            <ul class="hint-list">
+              <li><strong>One dancer only</strong>, nobody else in the frame.</li>
+              <li><strong>Tripod or phone set down</strong>, no zoom, no panning, no handheld.</li>
+              <li data-mode="hips">Camera at <strong>hip height</strong>, level, about <strong>3–4 m</strong> away.</li>
+              <li data-mode="choreo" hidden>Camera at <strong>knee height</strong>, level, about <strong>3–4 m</strong> away, nothing in front of the feet.</li>
+              <li><strong>Whole body in frame</strong> from head to feet, with some margin, for the entire video.</li>
+              <li><strong>60 fps</strong> if possible (30 fps minimum), good even light, no window behind you, calm background.</li>
+              <li><strong>Tight-fitting clothes</strong> around the hips that contrast with the background. Long shirts, wide trousers and skirts hide the hips.</li>
+              <li>Start by <strong>standing still for about 2 seconds</strong>, and stand still again at the end.</li>
+              <li data-mode="hips"><strong>One exercise per video</strong> (e.g. basic step), ideally <strong>8 complete 8-count cycles</strong> (20–40 s).</li>
+              <li data-mode="choreo" hidden><strong>One sequence per video</strong>, danced exactly the way students should learn it.</li>
+              <li>Record <strong>front and back separately</strong>. If you only record one, choose the <strong>front</strong>.</li>
+              <li>Dance at <strong>practice tempo</strong> and the way students should learn it, not stylised or exaggerated. A second, slow version is a bonus.</li>
+              <li>Note the <strong>BPM</strong> and when the first “1” happens, and enter them under “Set the beat”.</li>
+              <li>Students should film the same way (same view, same orientation). The more similar the videos, the more accurate the comparison.</li>
+            </ul>
+          </details>
           <video class="preview" id="ref-preview" controls muted playsinline hidden></video>
           <div class="row">
             <label>View
@@ -74,6 +93,25 @@
             <input type="file" accept="video/*" id="stu-file" />
             <span>Choose video …</span>
           </label>
+          <details class="rec-guide">
+            <summary>💡 How to record your video</summary>
+            <ul class="hint-list">
+              <li><strong>Film it the same way as the teacher's reference</strong>: same view (front or back), same orientation (portrait or landscape). Set the view below.</li>
+              <li><strong>Only you</strong> in the frame, nobody walking through.</li>
+              <li><strong>Tripod or phone set down</strong> (e.g. leaned against books), no zoom, no panning, no handheld.</li>
+              <li data-mode="hips">Camera at <strong>hip height</strong>, level, about <strong>3–4 m</strong> away.</li>
+              <li data-mode="choreo" hidden>Camera at <strong>knee height</strong>, level, about <strong>3–4 m</strong> away, nothing in front of your feet.</li>
+              <li><strong>Whole body in frame</strong> from head to feet, with some margin. Check before you start: lift your arms and take a step to each side.</li>
+              <li>Use the <strong>main (rear) camera</strong> if you can. The selfie camera often mirrors the video.</li>
+              <li data-mode="choreo" hidden>Used the selfie camera? Tick <strong>“My video is mirrored”</strong> below.</li>
+              <li><strong>60 fps</strong> if possible (30 fps minimum), good even light, no window behind you.</li>
+              <li><strong>Tight-fitting clothes</strong> around the hips that contrast with the background. Long shirts, wide trousers and skirts hide the hips.</li>
+              <li>Start by <strong>standing still for about 2 seconds</strong>, then start dancing.</li>
+              <li data-mode="hips">Dance <strong>the same exercise</strong> as the reference at a steady pace, <strong>at least 4 complete 8-count cycles</strong> (8 is better).</li>
+              <li data-mode="choreo" hidden>Dance <strong>the same sequence</strong> as the teacher, from start to end. Your tempo may differ.</li>
+              <li>Dance <strong>naturally</strong>, the way you practise. Don't look at the phone while dancing.</li>
+            </ul>
+          </details>
           <video class="preview" id="stu-preview" controls muted playsinline hidden></video>
           <div class="row">
             <label>View
@@ -86,8 +124,6 @@
           <label class="check" data-mode="choreo" hidden>
             <input type="checkbox" id="stu-mirrored" /> My video is mirrored (filmed with the front / selfie camera)
           </label>
-          <p class="hint" data-mode="hips">Whole body in frame, camera at hip height, tight-fitting clothes, at least 4 complete 8-count cycles.</p>
-          <p class="hint" data-mode="choreo" hidden>Whole body and both feet in frame, camera at knee height and not moving, nothing in front of your feet. Dance the same sequence as the teacher; your tempo may differ.</p>
         </article>
       </section>
 
