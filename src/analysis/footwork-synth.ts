@@ -3,6 +3,7 @@
  * Für Tests und den Demo-Modus, solange keine echten Videos vorliegen.
  */
 import { DEPTH_GAIN, type Foot, type StepKind } from './footwork';
+import { hipHeight, kneeFlex, type WeightEvent } from './knees';
 import { gaussian, knee } from './synthetic';
 import { LANDMARK_COUNT, LM, type Landmark, type PoseFrame, type PoseTrack, type View } from './types';
 
@@ -151,6 +152,8 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
     us ^= us << 5;
     return (us >>> 0) / 4294967296;
   };
+  // Gewicht kommt an: Schritte und Gewichtswechsel, keine Taps (treibt die Knie)
+  const events: WeightEvent[] = moves.filter((m) => m.kind !== 'tap').map((m) => ({ foot: m.foot, t: m.tLand }));
   const frames: PoseFrame[] = [];
   const n = Math.round(duration * opt.fps);
   const sx = opt.view === 'front' ? 1 : -1;
@@ -158,7 +161,7 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
   let swapLeft = 0;
   for (let i = 0; i < n; i++) {
     const t = i / opt.fps;
-    const P = bodyAt(t, moves, beatLen, opt.legScale);
+    const P = bodyAt(t, moves, events, beatLen, opt.legScale);
     let lm: Landmark[] = P.map(([X, Y, F]) => {
       const px = opt.width / 2 + sx * X * opt.torsoPx;
       const py = opt.height * 0.9 - Y * opt.torsoPx + fs * F * DEPTH_GAIN * opt.torsoPx;
@@ -259,21 +262,25 @@ function weightLeft(t: number, moves: Move[], beatLen: number): number {
 }
 
 /** Punkte im Tänzer-Koordinatensystem: [X, Höhe Y, Tiefe F], Einheit Rumpflänge. */
-function bodyAt(t: number, moves: Move[], beatLen: number, legScale: number): [number, number, number][] {
+function bodyAt(t: number, moves: Move[], events: WeightEvent[], beatLen: number, legScale: number): [number, number, number][] {
   const l = footAt('L', t, moves);
   const r = footAt('R', t, moves);
   const wl = weightLeft(t, moves, beatLen);
   const hipX = r.pos[0] + (l.pos[0] - r.pos[0]) * wl;
   const hipF = r.pos[1] + (l.pos[1] - r.pos[1]) * wl;
-  const hipY = 1.8 * legScale;
-  const tilt = (wl - 0.5) * 0.12;
-  const hipL: [number, number] = [hipX + 0.25, hipY + tilt];
-  const hipR: [number, number] = [hipX - 0.25, hipY - tilt];
+  // Die Knie treiben die Hüfte: Standbein drückt bis zum „&“ hoch, Spielbein gibt nach.
+  // Daraus ergeben sich Höhe und Neigung der Hüfte (Segmentlänge so, dass im Mittel 1,8 · Beinmaß).
+  const seg = (1.8 * legScale - 0.08) / (2 * Math.cos((14 * Math.PI) / 360));
+  const flex = kneeFlex(t, events, beatLen);
+  const side = (hx: number, foot: [number, number]) => Math.hypot(hx - foot[0], hipF - foot[1]);
+  const hipL: [number, number] = [hipX + 0.25, 0.08 + hipHeight(flex.L.deg, side(hipX + 0.25, l.pos), seg)];
+  const hipR: [number, number] = [hipX - 0.25, 0.08 + hipHeight(flex.R.deg, side(hipX - 0.25, r.pos), seg)];
+  const hipY = (hipL[1] + hipR[1]) / 2;
   const ankL: [number, number] = [l.pos[0], 0.08 + l.lift];
   const ankR: [number, number] = [r.pos[0], 0.08 + r.lift];
-  const bend = (12 * Math.PI) / 180;
-  const kneeL = knee(hipL, ankL, bend, 1);
-  const kneeR = knee(hipR, ankR, bend, -1);
+  // Im Bild von vorn ist nur ein Teil der Beugung sichtbar (das Knie geht vor allem nach vorn)
+  const kneeL = knee(hipL, ankL, (12 + 0.5 * flex.L.deg) * (Math.PI / 180), 1);
+  const kneeR = knee(hipR, ankR, (12 + 0.5 * flex.R.deg) * (Math.PI / 180), -1);
   const sh: [number, number] = [hipX, hipY + 1];
 
   const P: [number, number, number][] = Array.from({ length: LANDMARK_COUNT }, () => [sh[0], sh[1] + 0.55, hipF]);

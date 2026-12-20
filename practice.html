@@ -56,6 +56,10 @@ header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
 .wbar div{position:absolute;inset:0 auto 0 0;background:var(--lf);transition:width .05s}
 .wbar span{position:absolute;top:8px;color:#0b2d5c}#wLt{left:10px}#wRt{right:10px}
 @media(max-width:600px){.meter{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.wbar{grid-column:1/3}}
+.kneechart{margin-top:10px;background:var(--stage2);border-radius:12px;padding:8px 10px 4px}
+.kc-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:15px;min-height:2.9em}
+.kc-head b{font-size:15px}
+#cKnee{display:block;width:100%;height:110px}
 .beats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:10px}
 .beats div{background:rgba(255,255,255,.08);border-radius:10px;padding:6px 4px;text-align:center;font-weight:600;font-size:15px;line-height:1.2;transition:background .08s}
 .beats div.on{background:#fff;color:var(--stage)}
@@ -75,6 +79,10 @@ header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
       <div class="wbar" aria-label="Weight distribution"><div id="wL"></div><span id="wLt">Left 50%</span><span id="wRt">Right 50%</span></div>
       <div><small>Hip tilt</small><b id="mTilt">0.0°</b></div>
       <div><small>Knee bend</small><b id="mKnee">L 0° · R 0°</b></div>
+    </div>
+    <div class="kneechart">
+      <div class="kc-head"><b>Knees</b><span id="kneeNow">Push up through the right leg</span></div>
+      <canvas id="cKnee"></canvas>
     </div>
     <div class="cue" aria-live="polite"><b id="cueCount">1</b><div><span id="cueText">Press play</span><small id="cueNext"></small></div></div>
     <div class="beats" id="beats"></div>
@@ -115,6 +123,8 @@ header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
 .info h2{font-size:clamp(26px,3.4vw,34px);font-weight:800}
 .info .es{color:var(--mute);font-size:15px;margin-top:4px}
 .info ul{padding-left:20px;margin:12px 0 0}
+.rule{margin:12px 0 0;padding:12px 14px;border-radius:12px;background:light-dark(#e6efff,#13284a)}
+td.kn{color:var(--mute);font-size:14px}
 .info li{margin:6px 0}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
@@ -129,9 +139,10 @@ td.c{font-weight:700;font-variant-numeric:tabular-nums;width:4.5em}
     <div>
       <h2 id="exName"></h2>
       <div class="es" id="exEs"></div>
+      <p class="rule"><b>Knees on every count:</b> land on the count with a soft knee, then straighten that leg until the “&”: that is where you push up from the knee. The other knee softens at the same time, so the hip rises on the standing side. On a tap nothing changes: the standing leg stays straight, the tapping knee stays soft.</p>
       <ul id="exNotes"></ul>
     </div>
-    <div class="tbl"><table><thead><tr><th>Count</th><th>Foot</th><th>What happens</th></tr></thead><tbody id="steps"></tbody></table></div>
+    <div class="tbl"><table><thead><tr><th>Count</th><th>Foot</th><th>What happens</th><th>Knees</th></tr></thead><tbody id="steps"></tbody></table></div>
   </div>
 </section>
 
@@ -150,7 +161,7 @@ td.c{font-weight:700;font-variant-numeric:tabular-nums;width:4.5em}
     <h2>How to practise with it</h2>
     <div>
       <article><h3>Slow first</h3><p>Start around 90 to 100 BPM. Dominican social bachata usually runs faster, roughly 120 to 140 BPM. Speed up only when the counts feel automatic.</p></article>
-      <article><h3>Knees drive the hips</h3><p>Do not push the hips sideways on purpose. Soften the knee of the free leg, straighten the standing leg a little, and the hip settles over the standing foot by itself.</p></article>
+      <article><h3>Knees drive the hips</h3><p>Do not push the hips sideways on purpose. On each count: land soft, push up through the standing leg until the “&”, let the other knee soften. The hip follows by itself. The ▲ on the figure and the shaded parts of the knee chart show exactly when.</p></article>
       <article><h3>Small and grounded</h3><p>Steps are short and on the balls of the feet, with a light bounce down on every beat. The upper body stays calm and upright.</p></article>
       <article><h3>Check yourself</h3><p>Turn on “Stop after … counts”, film yourself from the front (whole body, phone on a stand, 30 fps) while you dance along, then compare your video with this exercise. No teacher video needed.</p><p><a class="go" id="checkLink" href="./index.html">Compare my video with this exercise →</a></p></article>
     </div>

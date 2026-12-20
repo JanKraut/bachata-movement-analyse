@@ -7,6 +7,7 @@
 import type { Foot } from '../analysis/footwork';
 import { target, type ChoreoStep, type Target } from '../analysis/footwork-synth';
 import { DEFAULT_BPM, EXERCISES, STEP_SCALE, defaultRepeats, mirrorSteps, type Exercise } from '../analysis/exercises';
+import { KNEE_SOFT, PUSH_UP_BEATS, hipHeight, kneeFlex, type KneePhase, type WeightEvent } from '../analysis/knees';
 
 type V2 = [number, number];
 type V3 = [number, number, number];
@@ -18,7 +19,6 @@ const op = (f: Foot): Foot => (f === 'L' ? 'R' : 'L');
 
 const THIGH = 0.95;
 const SHIN = 0.95;
-const HIPY = 1.93;
 
 interface Move {
   f: Foot;
@@ -35,6 +35,8 @@ interface Move {
 interface Model {
   ex: Exercise;
   moves: Move[];
+  /** Gewicht kommt an (Schritte, Gewichtswechsel): treibt die Knie */
+  events: WeightEvent[];
   base: Move[];
   L: number;
   cX: number;
@@ -74,7 +76,9 @@ function buildModel(ex: Exercise, startRight: boolean): void {
     cx += m.to[0];
     cf += m.to[1];
   }
-  model = { ex, moves: [...sh(-L), ...base, ...sh(L)], base, L, cX: cx / base.length, cF: cf / base.length };
+  const moves = [...sh(-L), ...base, ...sh(L)];
+  const events = moves.filter((m) => m.k !== 'tap').map((m) => ({ foot: m.f, t: m.tLand }));
+  model = { ex, moves, events, base, L, cX: cx / base.length, cF: cf / base.length };
 }
 
 const sm = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
@@ -164,6 +168,7 @@ interface Pose {
   neck: V3;
   wl: number;
   feet: Record<Foot, { pos: V2; lift: number }>;
+  knee: Record<Foot, KneePhase>;
 }
 
 /** Körperpunkte [X (links +), Y oben, F vorn] zum Schlag t (innerhalb eines Durchgangs) */
@@ -171,26 +176,23 @@ function pose(t: number, still: boolean): Pose {
   const l = footAt('L', t);
   const r = footAt('R', t);
   const wl = weightLeft(t);
-  let acc = 0;
+  // Kleiner seitlicher Akzent der Hüfte zum Standbein beim Tap
   let accX = 0;
   for (const m of model.moves) {
     if (m.k !== 'tap') continue;
-    const p = Math.exp(-(((t - m.tLand) / 0.2) ** 2));
-    const s = m.f === 'L' ? -1 : 1;
-    acc += p * 0.03 * s;
-    accX += p * 0.035 * s;
-  }
-  let dip = 0;
-  if (!still) {
-    const b = Math.round(t);
-    dip = 0.035 * Math.exp(-(((t - b - 0.1) / 0.16) ** 2));
+    accX += Math.exp(-(((t - m.tLand) / 0.2) ** 2)) * 0.035 * (m.f === 'L' ? -1 : 1);
   }
   const hipX = r.pos[0] + (l.pos[0] - r.pos[0]) * wl + accX;
   const hipF = r.pos[1] + (l.pos[1] - r.pos[1]) * wl;
-  const hipY = HIPY - dip;
-  const tilt = (wl - 0.5) * 0.1 + acc;
-  const hipL: V3 = [hipX + 0.22, hipY + tilt, hipF];
-  const hipR: V3 = [hipX - 0.22, hipY - tilt, hipF];
+  // Die Knie treiben die Hüfte: Standbein drückt hoch, Spielbein gibt nach
+  const flex = kneeFlex(t, model.events, 1);
+  const hy = (hx: number, p: V2, deg: number) => 0.08 + hipHeight(deg, Math.hypot(hx - p[0], hipF - p[1]), THIGH);
+  const yL = hy(hipX + 0.22, l.pos, flex.L.deg);
+  const yR = hy(hipX - 0.22, r.pos, flex.R.deg);
+  const hipY = (yL + yR) / 2;
+  const tilt = (yL - yR) / 2;
+  const hipL: V3 = [hipX + 0.22, yL, hipF];
+  const hipR: V3 = [hipX - 0.22, yR, hipF];
   const ankL: V3 = [l.pos[0], 0.08 + l.lift + (l.heel ? 0.03 : 0), l.pos[1]];
   const ankR: V3 = [r.pos[0], 0.08 + r.lift + (r.heel ? 0.03 : 0), r.pos[1]];
   const midX = (l.pos[0] + r.pos[0]) / 2;
@@ -221,6 +223,7 @@ function pose(t: number, still: boolean): Pose {
     neck: [shX, shY + 0.12, hipF],
     wl,
     feet: { L: l, R: r },
+    knee: { L: flex.L.phase, R: flex.R.phase },
   };
 }
 
@@ -246,7 +249,8 @@ interface View {
   w: number;
   h: number;
 }
-const views: Record<'front' | 'side' | 'floor', View> = {
+const views: Record<'front' | 'side' | 'floor' | 'knee', View> = {
+  knee: { c: $<HTMLCanvasElement>('cKnee'), g: null, w: 0, h: 0 },
   front: { c: $<HTMLCanvasElement>('cFront'), g: null, w: 0, h: 0 },
   side: { c: $<HTMLCanvasElement>('cSide'), g: null, w: 0, h: 0 },
   floor: { c: $<HTMLCanvasElement>('cFloor'), g: null, w: 0, h: 0 },
@@ -342,6 +346,117 @@ function trackPoints(g: Ctx, pr: Proj, P: Pose): void {
   });
 }
 
+/** Pfeil am Knie: ▲ = aus dem Knie hochdrücken (strecken), ▼ = Knie gibt nach */
+function kneeBadge(g: Ctx, p: V2, phase: KneePhase, col: string, k: number): void {
+  if (phase === 'straight') return;
+  const up = phase === 'push-up';
+  const r = (up ? 0.11 : 0.08) * k;
+  g.save();
+  g.globalAlpha = up ? 1 : 0.7;
+  g.fillStyle = up ? '#fff' : col;
+  g.strokeStyle = up ? col : 'rgba(255,255,255,.7)';
+  g.lineWidth = up ? 3 : 1.5;
+  g.beginPath();
+  if (up) {
+    g.moveTo(p[0], p[1] - r);
+    g.lineTo(p[0] + r * 0.9, p[1] + r * 0.7);
+    g.lineTo(p[0] - r * 0.9, p[1] + r * 0.7);
+  } else {
+    g.moveTo(p[0], p[1] + r);
+    g.lineTo(p[0] + r * 0.9, p[1] - r * 0.7);
+    g.lineTo(p[0] - r * 0.9, p[1] - r * 0.7);
+  }
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.restore();
+}
+
+/** Knie-Zeitleiste für den aktuellen Takt: Beugung links/rechts, Hochdrück-Phasen markiert */
+function drawKneeChart(tl: number, count: boolean): void {
+  const { g, w, h } = views.knee;
+  if (!g) return;
+  g.clearRect(0, 0, w, h);
+  const b0 = count ? 0 : Math.floor(tl / 8) * 8;
+  const padL = 58;
+  const padR = 8;
+  const top = 8;
+  const bot = h - 20;
+  const X = (b: number) => padL + ((b - b0 + 0.25) / 8) * (w - padL - padR);
+  const Y = (deg: number) => bot - (1 - deg / (KNEE_SOFT + 4)) * (bot - top);
+  g.font = '12px system-ui,sans-serif';
+  g.fillStyle = '#b9c9e6';
+  g.textAlign = 'left';
+  g.fillText('straight', 4, Y(2) + 4);
+  g.fillText('soft', 4, Y(KNEE_SOFT) + 4);
+  // Hochdrück-Fenster: vom Aufsetzen auf der Zählzeit bis zum „&“
+  for (const e of model.events) {
+    if (e.t < b0 - 0.75 || e.t > b0 + 7.75) continue;
+    const x0 = Math.max(padL, X(e.t));
+    const x1 = Math.min(w - padR, X(e.t + PUSH_UP_BEATS));
+    if (x1 <= x0) continue;
+    g.fillStyle = e.foot === 'L' ? 'rgba(111,195,255,.22)' : 'rgba(255,90,95,.22)';
+    g.fillRect(x0, top, x1 - x0, bot - top);
+    g.fillStyle = e.foot === 'L' ? C.L : C.R;
+    g.textAlign = 'center';
+    g.fillText('↑', (x0 + x1) / 2, top + 12);
+  }
+  // Zählzeiten
+  g.textAlign = 'center';
+  for (let i = 0; i < 16; i++) {
+    const b = b0 + i / 2 - 0.25 + 0.25;
+    const x = X(b);
+    if (x < padL || x > w - padR) continue;
+    g.fillStyle = i % 2 ? 'rgba(185,201,230,.7)' : '#fff';
+    g.font = i % 2 ? '11px system-ui,sans-serif' : '600 12px system-ui,sans-serif';
+    g.fillText(i % 2 ? '&' : String(((Math.floor(b) % 8) + 8) % 8 + 1), x, h - 5);
+    g.strokeStyle = 'rgba(255,255,255,.07)';
+    g.beginPath();
+    g.moveTo(x, top);
+    g.lineTo(x, bot);
+    g.stroke();
+  }
+  for (const f of ['L', 'R'] as Foot[]) {
+    g.strokeStyle = f === 'L' ? C.L : C.R;
+    g.lineWidth = 2.5;
+    g.beginPath();
+    for (let i = 0; i <= 160; i++) {
+      const b = b0 - 0.25 + (i / 160) * 8;
+      const deg = kneeFlex(b, model.events, 1)[f].deg;
+      const x = X(b);
+      if (i) g.lineTo(x, Y(deg));
+      else g.moveTo(x, Y(deg));
+    }
+    g.stroke();
+  }
+  if (!count && (st.playing || st.beat > 0)) {
+    const x = X(tl);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(x, top);
+    g.lineTo(x, bot);
+    g.stroke();
+  }
+}
+
+const LEG: Record<Foot, string> = { L: 'left', R: 'right' };
+/** Knie-Ansage für den Moment, z. B. "Push up through the left leg ↑ · right knee soft ↓" */
+function kneeText(P: Pose): string {
+  const part = (f: Foot) =>
+    ({
+      'push-up': `push up through the ${LEG[f]} leg ↑`,
+      straight: `${LEG[f]} leg straight`,
+      soft: `${LEG[f]} knee soft ↓`,
+      landing: `${LEG[f]} foot lands on a soft knee`,
+    })[P.knee[f]];
+  // Zuerst das Bein, das gerade arbeitet (hochdrücken oder gestreckt stehen)
+  const rank = (f: Foot) => ({ 'push-up': 0, straight: 1, landing: 2, soft: 3 })[P.knee[f]];
+  const order: Foot[] = rank('L') <= rank('R') ? ['L', 'R'] : ['R', 'L'];
+  const txt = order.map(part).join(' · ');
+  return txt.charAt(0).toUpperCase() + txt.slice(1);
+}
+
 let trail: V2[] = [];
 
 function drawFront(P: Pose): void {
@@ -427,6 +542,8 @@ function drawFront(P: Pose): void {
   g.fill();
   armShape(g, pr, k, P.shL, P.elL, P.wrL, C.arm, C.body);
   armShape(g, pr, k, P.shR, P.elR, P.wrR, C.arm, C.body);
+  kneeBadge(g, pr(add(P.kneeL, [0.24, 0, 0])), P.knee.L, C.L, k);
+  kneeBadge(g, pr(add(P.kneeR, [-0.24, 0, 0])), P.knee.R, C.R, k);
   if (st.joints) trackPoints(g, pr, P);
 }
 
@@ -481,6 +598,8 @@ function drawSide(P: Pose): void {
   legShape(g, pr, k, P.hipR, P.kneeR, P.ankR, P.fR, C.R, C.shoeR, false);
   armShape(g, pr, k, P.shR, P.elR, P.wrR, C.arm, C.body);
   dot2(g, pr(hc), k * 0.055, C.hip);
+  kneeBadge(g, pr(add(P.kneeR, [0, 0, 0.24])), P.knee.R, C.R, k);
+  kneeBadge(g, pr(add(P.kneeL, [0, 0.14, 0.24])), P.knee.L, C.L, k);
   if (st.joints) trackPoints(g, pr, P);
 }
 
@@ -566,7 +685,7 @@ function meter(P: Pose): void {
   const tilt = (Math.atan2(P.hipL[1] - P.hipR[1], P.hipL[0] - P.hipR[0]) * 180) / Math.PI;
   const kl = 180 - angle(P.hipL, P.kneeL, P.ankL);
   const kr = 180 - angle(P.hipR, P.kneeR, P.ankR);
-  const key = [wl, tilt.toFixed(1), Math.round(kl), Math.round(kr)].join();
+  const key = [wl, tilt.toFixed(1), Math.round(kl), Math.round(kr), P.knee.L, P.knee.R].join();
   if (key === meterKey) return;
   meterKey = key;
   $('wL').style.width = `${wl}%`;
@@ -574,6 +693,7 @@ function meter(P: Pose): void {
   $('wRt').textContent = `Right ${100 - wl}%`;
   $('mTilt').textContent = `${Math.abs(tilt).toFixed(1)}° ${Math.abs(tilt) < 0.3 ? 'level' : tilt > 0 ? 'left hip up' : 'right hip up'}`;
   $('mKnee').textContent = `L ${Math.round(kl)}° · R ${Math.round(kr)}°`;
+  $('kneeNow').textContent = kneeText(P);
 }
 
 /* ---------------- Texte ---------------- */
@@ -600,6 +720,13 @@ function stepText(m: Move): string {
       place: 'steps in place',
     } as Record<string, string>)[m.tg ?? 'close'] ?? 'steps'
   );
+}
+/** Knie-Hinweis je Schritt für die Tabelle */
+function kneeStep(m: Move): string {
+  const other = LEG[op(m.f)];
+  if (m.k === 'tap') return `${other[0].toUpperCase() + other.slice(1)} leg stays straight, ${LEG[m.f]} knee soft`;
+  if (m.k === 'weight') return `Push up through the ${LEG[m.f]} leg until the &`;
+  return `Land soft, push up through the ${LEG[m.f]} leg until the &`;
 }
 const cueFor = (m: Move) => (m.k === 'weight' ? stepText(m) : `${FN[m.f]} foot ${stepText(m)}`);
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -663,12 +790,14 @@ function selectEx(id: string): void {
   $('steps').innerHTML = model.base
     .map(
       (m, i) =>
-        `<tr data-i="${i}"><td class="c">${countLabel(m.tLand)}${model.L > 8 ? `<small class="bar"> · bar ${Math.floor(m.tLand / 8) + 1}</small>` : ''}</td><td class="${m.f === 'L' ? 'lf' : 'rf'}">${FN[m.f]}</td><td>${m.k === 'weight' ? 'Weight change, foot stays' : esc(stepText(m))}</td></tr>`,
+        `<tr data-i="${i}"><td class="c">${countLabel(m.tLand)}${model.L > 8 ? `<small class="bar"> · bar ${Math.floor(m.tLand / 8) + 1}</small>` : ''}</td><td class="${m.f === 'L' ? 'lf' : 'rf'}">${FN[m.f]}</td><td>${m.k === 'weight' ? 'Weight change, foot stays' : esc(stepText(m))}</td><td class="kn">${esc(kneeStep(m))}</td></tr>`,
     )
     .join('');
   $('onceLabel').textContent = `Stop after ${runBeats()} counts (for filming)`;
   const params = new URLSearchParams({ ref: 'builtin', exercise: ex.id, bpm: String(st.bpm), right: st.right ? '1' : '0', mode: 'choreo' });
-  $<HTMLAnchorElement>('checkLink').href = `./index.html?${params}`;
+  // Adresse der Analyse: neben dieser Seite, außer eine eigenständige Kopie gibt sie per <meta name="analysis-url"> vor
+  const app = document.querySelector<HTMLMetaElement>('meta[name="analysis-url"]')?.content || './index.html';
+  $<HTMLAnchorElement>('checkLink').href = `${app}?${params}`;
   if (st.beat >= model.L) st.beat %= model.L;
   save();
   renderBeats(-1);
@@ -863,6 +992,7 @@ function draw(): void {
   drawFront(P);
   drawSide(P);
   drawFloor(P, tl);
+  drawKneeChart(tl, count);
   meter(P);
   if (count) {
     $('cueCount').textContent = String(Math.floor(b) + 9);

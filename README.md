@@ -55,7 +55,7 @@ Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach 
 
 ### Übungsseite und eingebaute Referenz (Bachata dominicana)
 
-Die Übungsseite (`practice.html`, verlinkt oben auf der Startseite) zeigt eine animierte Figur von vorn (gespiegelt zum Mittanzen), von der Seite und von oben (Fußabdrücke, nächster Schritt), mit Zählzeiten, Ansage, Güira-/Bongo-Beat, Tempo 70–150 BPM, Gewichtsverteilung, Hüftneigung und Kniebeugung. Optional die Tracking-Punkte wie im Overlay der Analyse und „Stop after … counts“ zum Filmen.
+Die Übungsseite (`practice.html`, verlinkt oben auf der Startseite) zeigt eine animierte Figur von vorn (gespiegelt zum Mittanzen), von der Seite und von oben (Fußabdrücke, nächster Schritt), mit Zählzeiten, Ansage, Güira-/Bongo-Beat, Tempo 70–150 BPM, Gewichtsverteilung, Hüftneigung und Kniebeugung. Eine Knie-Zeitleiste pro Takt und Pfeile an den Knien zeigen, wann man sich aus dem Knie hochdrückt: Auf der Zählzeit weich aufsetzen, bis zum „&“ das Standbein strecken, das andere Knie gibt nach. Beim Tap bleibt das Standbein gestreckt. Dieses Knie-Modell (`src/analysis/knees.ts`) treibt auch Hüfthöhe und -neigung der eingebauten Referenz. Optional die Tracking-Punkte wie im Overlay der Analyse und „Stop after … counts“ zum Filmen.
 
 | Übung | Zählzeiten | Fußarbeit | Hüfte |
 |---|---|---|---|
