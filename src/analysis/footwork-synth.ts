@@ -1,0 +1,273 @@
+/**
+ * Künstliche Bewegungsdaten einer Bachata-Tradicional-Choreografie (Solo).
+ * Für Tests und den Demo-Modus, solange keine echten Videos vorliegen.
+ */
+import { DEPTH_GAIN, type Foot, type StepKind } from './footwork';
+import { gaussian, knee } from './synthetic';
+import { LANDMARK_COUNT, LM, type Landmark, type PoseFrame, type PoseTrack, type View } from './types';
+
+export type Target = 'side' | 'close' | 'forward' | 'back' | 'cross-front' | 'cross-behind';
+
+export interface ChoreoStep {
+  /** Schlag (0 = erste „1“) */
+  beat: number;
+  foot: Foot;
+  /** 'weight' = Gewichtswechsel am Platz, ohne dass sich der Fuß bewegt */
+  kind: StepKind | 'weight';
+  to?: Target;
+}
+
+const S = (beat: number, foot: Foot, to: Target): ChoreoStep => ({ beat, foot, kind: 'step', to });
+const T = (beat: number, foot: Foot): ChoreoStep => ({ beat, foot, kind: 'tap', to: 'close' });
+const W = (beat: number, foot: Foot): ChoreoStep => ({ beat, foot, kind: 'weight' });
+
+/** 32 Zählzeiten: Seitschritt, Vor/Zurück, Hook (Kreuzen), Box. */
+export const DEFAULT_CHOREO: ChoreoStep[] = [
+  // Seitlicher Grundschritt
+  S(0, 'L', 'side'), S(1, 'R', 'close'), S(2, 'L', 'side'), T(3, 'R'),
+  S(4, 'R', 'side'), S(5, 'L', 'close'), S(6, 'R', 'side'), T(7, 'L'),
+  // Vor und zurück (Rock-Step)
+  S(8, 'L', 'forward'), W(9, 'R'), S(10, 'L', 'close'), T(11, 'R'),
+  S(12, 'R', 'back'), W(13, 'L'), S(14, 'R', 'close'), T(15, 'L'),
+  // Hook: hinten bzw. vorn kreuzen
+  S(16, 'L', 'side'), S(17, 'R', 'cross-behind'), S(18, 'L', 'side'), T(19, 'R'),
+  S(20, 'R', 'side'), S(21, 'L', 'cross-front'), S(22, 'R', 'side'), T(23, 'L'),
+  // Box
+  S(24, 'L', 'side'), S(25, 'R', 'close'), S(26, 'L', 'forward'), T(27, 'R'),
+  S(28, 'R', 'side'), S(29, 'L', 'close'), S(30, 'R', 'back'), T(31, 'L'),
+];
+
+export interface ChoreoMistake {
+  /** Index in der Schrittliste */
+  index: number;
+  /** Aufsetzen um so viele Sekunden verschoben (positiv = zu spät) */
+  late?: number;
+  missing?: boolean;
+  wrongFoot?: boolean;
+  to?: Target;
+  kind?: StepKind;
+}
+
+export interface ChoreoSynthOptions {
+  choreo?: ChoreoStep[];
+  bpm?: number;
+  /** Stillstand vor dem ersten Schlag (s) */
+  leadIn?: number;
+  tail?: number;
+  fps?: number;
+  view?: View;
+  /** Faktor für die Schrittweite seitlich/vorn/hinten */
+  stepScale?: number;
+  /** Faktor für die Beinlänge (Körperbau), Rumpf bleibt gleich */
+  legScale?: number;
+  mistakes?: ChoreoMistake[];
+  /** Wahrscheinlichkeit pro Frame, dass das Modell die Beine kurz vertauscht */
+  labelSwapProb?: number;
+  /** Modell beschriftet die Beine nach Bildseite (vertauscht beim Kreuzen) */
+  positionalLabels?: boolean;
+  width?: number;
+  height?: number;
+  torsoPx?: number;
+  noise?: number;
+  seed?: number;
+}
+
+interface FootState {
+  pos: [number, number]; // X (links +), F (vorn +)
+}
+
+interface Move {
+  foot: Foot;
+  kind: StepKind | 'weight';
+  tLand: number;
+  tLift: number;
+  from: [number, number];
+  to: [number, number];
+}
+
+export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Move[] } {
+  const opt = {
+    choreo: DEFAULT_CHOREO,
+    bpm: 120,
+    leadIn: 1.5,
+    tail: 1.5,
+    fps: 30,
+    view: 'front' as View,
+    stepScale: 1,
+    legScale: 1,
+    mistakes: [] as ChoreoMistake[],
+    labelSwapProb: 0,
+    positionalLabels: false,
+    width: 1080,
+    height: 1920,
+    torsoPx: 300,
+    noise: 0.0012,
+    seed: 1,
+    ...o,
+  };
+  const beatLen = 60 / opt.bpm;
+  const swing = 0.55 * beatLen;
+  const feet: Record<Foot, FootState> = { L: { pos: [0.15, 0] }, R: { pos: [-0.15, 0] } };
+
+  // Schrittliste mit Fehlern
+  const steps: (ChoreoStep & { shift: number })[] = [];
+  opt.choreo.forEach((st, idx) => {
+    const m = opt.mistakes.find((x) => x.index === idx);
+    if (m?.missing) return;
+    const foot: Foot = m?.wrongFoot ? (st.foot === 'L' ? 'R' : 'L') : st.foot;
+    steps.push({ ...st, foot, to: m?.to ?? st.to, kind: m?.kind ?? st.kind, shift: m?.late ?? 0 });
+  });
+
+  // Bewegungen berechnen
+  const moves: Move[] = [];
+  for (const st of steps) {
+    const tLand = opt.leadIn + st.beat * beatLen + st.shift;
+    const foot = feet[st.foot];
+    const other = feet[st.foot === 'L' ? 'R' : 'L'];
+    const from: [number, number] = [...foot.pos];
+    const to = st.kind === 'weight' ? from : target(st.to ?? 'close', st.foot, other.pos, opt.stepScale);
+    moves.push({ foot: st.foot, kind: st.kind, tLand, tLift: tLand - (st.kind === 'weight' ? 0 : swing), from, to });
+    foot.pos = to;
+  }
+  const duration = opt.leadIn + (opt.choreo[opt.choreo.length - 1].beat + 1) * beatLen + opt.tail;
+
+  const rnd = gaussian(opt.seed);
+  let us = (opt.seed * 2654435761) >>> 0 || 1;
+  const uni = () => {
+    us ^= us << 13;
+    us ^= us >>> 17;
+    us ^= us << 5;
+    return (us >>> 0) / 4294967296;
+  };
+  const frames: PoseFrame[] = [];
+  const n = Math.round(duration * opt.fps);
+  const sx = opt.view === 'front' ? 1 : -1;
+  const fs = opt.view === 'front' ? 1 : -1;
+  let swapLeft = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / opt.fps;
+    const P = bodyAt(t, moves, beatLen, opt.legScale);
+    let lm: Landmark[] = P.map(([X, Y, F]) => {
+      const px = opt.width / 2 + sx * X * opt.torsoPx;
+      const py = opt.height * 0.9 - Y * opt.torsoPx + fs * F * DEPTH_GAIN * opt.torsoPx;
+      return { x: px / opt.width + rnd() * opt.noise, y: py / opt.height + rnd() * opt.noise, z: 0, v: 0.95 };
+    });
+    // Fehler des Pose-Modells nachbilden
+    if (swapLeft <= 0 && opt.labelSwapProb > 0 && uni() < opt.labelSwapProb) swapLeft = 3 + Math.floor(uni() * 6);
+    const crossed = P[LM.L_ANKLE][0] < P[LM.R_ANKLE][0];
+    if (swapLeft > 0 || (opt.positionalLabels && crossed)) lm = swapLegLabels(lm);
+    swapLeft--;
+    frames.push({ t, lm });
+  }
+  return { frames, width: opt.width, height: opt.height, fps: opt.fps, duration, view: opt.view, moves };
+}
+
+function target(to: Target, foot: Foot, other: [number, number], scale: number): [number, number] {
+  const s = foot === 'L' ? 1 : -1; // nach außen
+  const [ox, of] = other;
+  switch (to) {
+    case 'side':
+      return [ox + s * (0.3 + 0.45 * scale), of];
+    case 'close':
+      return [ox + s * 0.28, of];
+    case 'forward':
+      return [ox + s * 0.28, of + 0.7 * scale];
+    case 'back':
+      return [ox + s * 0.28, of - 0.7 * scale];
+    case 'cross-front':
+      return [ox - s * 0.25, of + 0.35];
+    case 'cross-behind':
+      return [ox - s * 0.25, of - 0.35];
+  }
+}
+
+function swapLegLabels(lm: Landmark[]): Landmark[] {
+  const out = lm.slice();
+  for (const [l, r] of [
+    [LM.L_KNEE, LM.R_KNEE],
+    [LM.L_ANKLE, LM.R_ANKLE],
+    [LM.L_HEEL, LM.R_HEEL],
+    [LM.L_FOOT, LM.R_FOOT],
+  ]) {
+    out[l] = lm[r];
+    out[r] = lm[l];
+  }
+  return out;
+}
+
+const smooth = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+
+/** Fußposition und Hubhöhe zum Zeitpunkt t */
+function footAt(foot: Foot, t: number, moves: Move[]): { pos: [number, number]; lift: number } {
+  const own = moves.filter((m) => m.foot === foot && m.kind !== 'weight');
+  let pos: [number, number] = own.length ? own[0].from : foot === 'L' ? [0.15, 0] : [-0.15, 0];
+  for (const m of own) {
+    if (t >= m.tLand) {
+      pos = m.to;
+      continue;
+    }
+    if (t > m.tLift) {
+      const u = (t - m.tLift) / (m.tLand - m.tLift);
+      const e = smooth(u);
+      return {
+        pos: [m.from[0] + (m.to[0] - m.from[0]) * e, m.from[1] + (m.to[1] - m.from[1]) * e],
+        lift: 0.13 * Math.sin(Math.PI * u),
+      };
+    }
+    break;
+  }
+  return { pos, lift: 0 };
+}
+
+/** Anteil des Gewichts auf dem linken Fuß (0..1) */
+function weightLeft(t: number, moves: Move[], beatLen: number): number {
+  let w = 0.5;
+  for (const m of moves) {
+    if (m.kind === 'tap') continue;
+    const goal = m.foot === 'L' ? 0.88 : 0.12;
+    const t0 = m.tLand - 0.1 * beatLen;
+    const t1 = m.tLand + 0.3 * beatLen;
+    if (t <= t0) break;
+    w = w + (goal - w) * smooth((t - t0) / (t1 - t0));
+  }
+  return w;
+}
+
+/** Punkte im Tänzer-Koordinatensystem: [X, Höhe Y, Tiefe F], Einheit Rumpflänge. */
+function bodyAt(t: number, moves: Move[], beatLen: number, legScale: number): [number, number, number][] {
+  const l = footAt('L', t, moves);
+  const r = footAt('R', t, moves);
+  const wl = weightLeft(t, moves, beatLen);
+  const hipX = r.pos[0] + (l.pos[0] - r.pos[0]) * wl;
+  const hipF = r.pos[1] + (l.pos[1] - r.pos[1]) * wl;
+  const hipY = 1.8 * legScale;
+  const tilt = (wl - 0.5) * 0.12;
+  const hipL: [number, number] = [hipX + 0.25, hipY + tilt];
+  const hipR: [number, number] = [hipX - 0.25, hipY - tilt];
+  const ankL: [number, number] = [l.pos[0], 0.08 + l.lift];
+  const ankR: [number, number] = [r.pos[0], 0.08 + r.lift];
+  const bend = (12 * Math.PI) / 180;
+  const kneeL = knee(hipL, ankL, bend, 1);
+  const kneeR = knee(hipR, ankR, bend, -1);
+  const sh: [number, number] = [hipX, hipY + 1];
+
+  const P: [number, number, number][] = Array.from({ length: LANDMARK_COUNT }, () => [sh[0], sh[1] + 0.55, hipF]);
+  const put = (k: number, p: [number, number], f: number) => (P[k] = [p[0], p[1], f]);
+  put(LM.L_SHOULDER, [sh[0] + 0.42, sh[1]], hipF);
+  put(LM.R_SHOULDER, [sh[0] - 0.42, sh[1]], hipF);
+  put(LM.L_ELBOW, [sh[0] + 0.6, sh[1] - 0.5], hipF);
+  put(LM.R_ELBOW, [sh[0] - 0.6, sh[1] - 0.5], hipF);
+  put(LM.L_WRIST, [sh[0] + 0.5, sh[1] - 0.9], hipF);
+  put(LM.R_WRIST, [sh[0] - 0.5, sh[1] - 0.9], hipF);
+  put(LM.L_HIP, hipL, hipF);
+  put(LM.R_HIP, hipR, hipF);
+  put(LM.L_KNEE, kneeL, (hipF + l.pos[1]) / 2);
+  put(LM.R_KNEE, kneeR, (hipF + r.pos[1]) / 2);
+  put(LM.L_ANKLE, ankL, l.pos[1]);
+  put(LM.R_ANKLE, ankR, r.pos[1]);
+  put(LM.L_HEEL, [ankL[0] - 0.02, ankL[1] - 0.07], l.pos[1]);
+  put(LM.R_HEEL, [ankR[0] + 0.02, ankR[1] - 0.07], r.pos[1]);
+  put(LM.L_FOOT, [ankL[0] + 0.06, ankL[1] - 0.09], l.pos[1] + 0.1);
+  put(LM.R_FOOT, [ankR[0] - 0.06, ankR[1] - 0.09], r.pos[1] + 0.1);
+  return P;
+}

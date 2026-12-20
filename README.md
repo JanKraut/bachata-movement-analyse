@@ -29,7 +29,7 @@ Dann im Browser <http://localhost:5173> öffnen (am besten Chrome oder Edge).
 
 Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach `public/models/` und kopiert die WebAssembly-Laufzeit nach `public/mediapipe/`. Danach liefert die App alles selbst aus. Zur Laufzeit gibt es **keine** Verbindung zu fremden Servern.
 
-**Ausprobieren ohne eigene Videos:** Auf „Demo with sample data“ klicken. Das zeigt das Ergebnis für künstliche Bewegungsdaten (Lehrer sauber, Schüler mit schwacher linker Seite).
+**Ausprobieren ohne eigene Videos:** Auf „Demo with sample data“ klicken. Das zeigt das Ergebnis für künstliche Bewegungsdaten: im Modus „Hip movement“ Lehrer sauber, Schüler mit schwacher linker Seite; im Modus „Choreography & footwork“ eine 32er-Tradicional-Folge, in der der Schüler absichtlich ein paar Fehler macht.
 
 **Mit Videos:**
 
@@ -50,6 +50,26 @@ Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach 
 | Feedback | Konkrete Hinweise auf Englisch, z. B. „On the left side your hip tilts too little: 4.6° instead of 9.0°“ |
 | Overlay | Eigenes Skelett (Hüftlinie grün/gelb/rot) + Referenz-„Geist“ in derselben Zyklusphase, Zeitlupe, Sprung zur schwächsten Stelle |
 | Kurven | Durchschnittszyklus Soll gegen Ist je Merkmal, mit markierten Problemstellen |
+
+### Modus „Choreography & footwork“ (Bachata Tradicional)
+
+Oben auf der Seite wählbar. Für Schrittfolgen statt eines sich wiederholenden Grundschritts, z. B. Tradicional mit viel Fußarbeit (nur Solo-Aufnahmen).
+
+| | |
+|---|---|
+| Bein-Zuordnung | Links/rechts wird über die Bewegung verfolgt, nicht über die Lage im Bild: Gekreuzte Füße (Hook) bleiben richtig zugeordnet, kurzes Vertauschen durch das Pose-Modell wird korrigiert |
+| Schritte | Ein Fuß schwingt und setzt auf. **Schritt oder Tap** entscheidet das Gewicht: Bewegt sich danach derselbe Fuß weiter und bleibt die Hüfte über dem anderen Fuß, war es ein Tap |
+| Platzierung | Seitlich, vorn, hinten, Füße zusammen, vorn/hinten kreuzen (relativ zum Standbein). Schrittgrößen werden an der **Beinlänge** gemessen, damit unterschiedliche Körpergrößen und Proportionen (z. B. längere Beine) fair verglichen werden |
+| Zeitliche Angleichung | Erst Tempo und Start fürs ganze Video, dann Feinabgleich per Dynamic Time Warping. Tempo und Startpunkt dürfen abweichen |
+| Bewertung | Score gesamt, Schritte, Timing, Fußplatzierung; je Schritt mit Zählzeit (aus BPM oder aus den Schritten des Lehrers geschätzt) |
+| Feedback | Z. B. „Count 2 at 0:11.0 (right foot): should be crossing behind, yours is a step to the side.“, fehlende Schritte, falscher Fuß, Tap statt Schritt, systematisch zu spät, zu kleine Schritte, Verdacht auf gespiegeltes Video (Selfie-Kamera) |
+| Darstellung | Schritt-Zeitleiste (Lehrer oben, Schüler unten), Overlay mit farbigen Füßen und Referenz-Geist, Sprung zur nächsten Problemstelle, Tabelle aller Schritte |
+
+**Stand:** Entwickelt und getestet mit künstlichen Bewegungsdaten (32 Zählzeiten: Seitschritt, Vor/Zurück, Hook, Box) inklusive Rauschen und vertauschter Bein-Labels. An echten Tradicional-Videos ist der Modus noch **nicht kalibriert**. Annahmen, die geprüft werden müssen:
+
+- Die Tiefe (vorn/hinten) wird aus der Bildhöhe geschätzt (`DEPTH_GAIN` in `src/analysis/footwork.ts`, Annahme: Kamera auf Kniehöhe). Seitlich ist deutlich genauer als vorn/hinten.
+- Schwellen für Fußgeschwindigkeit, Tap-Erkennung (Hüfte über dem Standbein) und Platzierungs-Kategorien.
+- Braucht 30 Bilder/s; bei 15 Bildern/s gehen kurze Taps am Platz verloren (die Einstellung „Fast“ ist in diesem Modus gesperrt).
 
 ### Grenzen (bewusst, Phase 0)
 
