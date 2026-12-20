@@ -75,3 +75,13 @@ describe('built-in exercises', () => {
     });
   }
 });
+
+describe('slow tempo', () => {
+  it('the built-in reference can be generated at 40 BPM', () => {
+    const ex = exerciseById('basic')!;
+    const ref = builtinReference(ex, { bpm: 40 });
+    const stu = builtinReference(ex, { bpm: 40, view: 'front' });
+    expect(ref.beat.bpm).toBe(40);
+    expect(stu.track.frames.length).toBeGreaterThan(0);
+  });
+});

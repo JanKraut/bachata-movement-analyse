@@ -77,7 +77,7 @@ function fillExercises(): void {
 function readExercise() {
   const ex = exerciseById($<HTMLSelectElement>('ex-select').value) ?? EXERCISES[0];
   const bpmVal = Number($<HTMLInputElement>('ex-bpm').value);
-  const bpm = bpmVal >= 60 && bpmVal <= 200 ? bpmVal : DEFAULT_BPM;
+  const bpm = bpmVal >= 30 && bpmVal <= 200 ? bpmVal : DEFAULT_BPM;
   return { ex, bpm, startRight: $<HTMLInputElement>('ex-right').checked };
 }
 
@@ -445,7 +445,7 @@ function esc(s: string): string {
   const ex = q.get('exercise');
   if (ex && exerciseById(ex)) $<HTMLSelectElement>('ex-select').value = ex;
   const bpm = Number(q.get('bpm'));
-  if (bpm >= 60 && bpm <= 200) $<HTMLInputElement>('ex-bpm').value = String(bpm);
+  if (bpm >= 30 && bpm <= 200) $<HTMLInputElement>('ex-bpm').value = String(bpm);
   if (q.has('right')) $<HTMLInputElement>('ex-right').checked = q.get('right') === '1';
   setRefSource(q.get('ref') === 'video' ? 'video' : 'builtin');
   updateExerciseHint();

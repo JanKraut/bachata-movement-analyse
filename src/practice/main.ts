@@ -756,7 +756,7 @@ try {
 // Link aus der Analyse: ?exercise=…&bpm=…&right=1
 const q = new URLSearchParams(location.search);
 if (q.get('exercise')) st.ex = q.get('exercise')!;
-if (Number(q.get('bpm')) >= 60 && Number(q.get('bpm')) <= 200) st.bpm = Number(q.get('bpm'));
+if (Number(q.get('bpm')) >= 30 && Number(q.get('bpm')) <= 200) st.bpm = Number(q.get('bpm'));
 if (q.has('right')) st.right = q.get('right') === '1';
 
 function save(): void {
