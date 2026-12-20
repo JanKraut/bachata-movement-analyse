@@ -6,7 +6,12 @@ import { DEPTH_GAIN, type Foot, type StepKind } from './footwork';
 import { gaussian, knee } from './synthetic';
 import { LANDMARK_COUNT, LM, type Landmark, type PoseFrame, type PoseTrack, type View } from './types';
 
-export type Target = 'side' | 'close' | 'forward' | 'back' | 'cross-front' | 'cross-behind';
+/**
+ * Zielposition des bewegten Fußes, relativ zum anderen Fuß.
+ * 'place': Fuß hebt an und setzt am selben Platz wieder auf. 'out': Tap weit seitlich.
+ * 'heel': Fersen-Tap vorn (leicht seitlich versetzt).
+ */
+export type Target = 'side' | 'close' | 'forward' | 'back' | 'cross-front' | 'cross-behind' | 'place' | 'out' | 'heel';
 
 export interface ChoreoStep {
   /** Schlag (0 = erste „1“) */
@@ -78,6 +83,8 @@ interface FootState {
 
 interface Move {
   foot: Foot;
+  /** Abstand zum vorherigen Schritt in Schlägen (für Synkopen kürzer als 1) */
+  gap: number;
   kind: StepKind | 'weight';
   tLand: number;
   tLift: number;
@@ -120,14 +127,19 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
 
   // Bewegungen berechnen
   const moves: Move[] = [];
+  let prevBeat = -Infinity;
   for (const st of steps) {
     const tLand = opt.leadIn + st.beat * beatLen + st.shift;
     const foot = feet[st.foot];
     const other = feet[st.foot === 'L' ? 'R' : 'L'];
     const from: [number, number] = [...foot.pos];
-    const to = st.kind === 'weight' ? from : target(st.to ?? 'close', st.foot, other.pos, opt.stepScale);
-    moves.push({ foot: st.foot, kind: st.kind, tLand, tLift: tLand - (st.kind === 'weight' ? 0 : swing), from, to });
+    const to = st.kind === 'weight' ? from : target(st.to ?? 'close', st.foot, other.pos, opt.stepScale, from);
+    // Synkopen (halbe Schläge): Schwung passt in die kürzere Lücke
+    const gap = Math.min(1, st.beat - prevBeat);
+    const sw = Math.min(swing, 0.8 * gap * beatLen);
+    moves.push({ foot: st.foot, kind: st.kind, gap, tLand, tLift: tLand - (st.kind === 'weight' ? 0 : sw), from, to });
     foot.pos = to;
+    prevBeat = st.beat;
   }
   const duration = opt.leadIn + (opt.choreo[opt.choreo.length - 1].beat + 1) * beatLen + opt.tail;
 
@@ -162,10 +174,23 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
   return { frames, width: opt.width, height: opt.height, fps: opt.fps, duration, view: opt.view, moves };
 }
 
-function target(to: Target, foot: Foot, other: [number, number], scale: number): [number, number] {
+/** Zielposition [X (links +), F (vorn +)] in Rumpflängen. Wird auch von der Übungsseite verwendet. */
+export function target(
+  to: Target,
+  foot: Foot,
+  other: [number, number],
+  scale: number,
+  own: [number, number] = other,
+): [number, number] {
   const s = foot === 'L' ? 1 : -1; // nach außen
   const [ox, of] = other;
   switch (to) {
+    case 'place':
+      return [own[0], own[1]];
+    case 'out':
+      return [ox + s * (0.3 + 0.45 * scale), of];
+    case 'heel':
+      return [ox + s * 0.3, of + 0.42];
     case 'side':
       return [ox + s * (0.3 + 0.45 * scale), of];
     case 'close':
@@ -226,7 +251,7 @@ function weightLeft(t: number, moves: Move[], beatLen: number): number {
     if (m.kind === 'tap') continue;
     const goal = m.foot === 'L' ? 0.88 : 0.12;
     const t0 = m.tLand - 0.1 * beatLen;
-    const t1 = m.tLand + 0.3 * beatLen;
+    const t1 = m.tLand + Math.min(0.3, 0.6 * m.gap) * beatLen;
     if (t <= t0) break;
     w = w + (goal - w) * smooth((t - t0) / (t1 - t0));
   }
