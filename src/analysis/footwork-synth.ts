@@ -3,10 +3,16 @@
  * Für Tests und den Demo-Modus, solange keine echten Videos vorliegen.
  */
 import { DEPTH_GAIN, type Foot, type StepKind } from './footwork';
+import { hipHeight, kneeFlex, type WeightEvent } from './knees';
 import { gaussian, knee } from './synthetic';
 import { LANDMARK_COUNT, LM, type Landmark, type PoseFrame, type PoseTrack, type View } from './types';
 
-export type Target = 'side' | 'close' | 'forward' | 'back' | 'cross-front' | 'cross-behind';
+/**
+ * Zielposition des bewegten Fußes, relativ zum anderen Fuß.
+ * 'place': Fuß hebt an und setzt am selben Platz wieder auf. 'out': Tap weit seitlich.
+ * 'heel': Fersen-Tap vorn (leicht seitlich versetzt).
+ */
+export type Target = 'side' | 'close' | 'forward' | 'back' | 'cross-front' | 'cross-behind' | 'place' | 'out' | 'heel';
 
 export interface ChoreoStep {
   /** Schlag (0 = erste „1“) */
@@ -78,6 +84,8 @@ interface FootState {
 
 interface Move {
   foot: Foot;
+  /** Abstand zum vorherigen Schritt in Schlägen (für Synkopen kürzer als 1) */
+  gap: number;
   kind: StepKind | 'weight';
   tLand: number;
   tLift: number;
@@ -120,14 +128,19 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
 
   // Bewegungen berechnen
   const moves: Move[] = [];
+  let prevBeat = -Infinity;
   for (const st of steps) {
     const tLand = opt.leadIn + st.beat * beatLen + st.shift;
     const foot = feet[st.foot];
     const other = feet[st.foot === 'L' ? 'R' : 'L'];
     const from: [number, number] = [...foot.pos];
-    const to = st.kind === 'weight' ? from : target(st.to ?? 'close', st.foot, other.pos, opt.stepScale);
-    moves.push({ foot: st.foot, kind: st.kind, tLand, tLift: tLand - (st.kind === 'weight' ? 0 : swing), from, to });
+    const to = st.kind === 'weight' ? from : target(st.to ?? 'close', st.foot, other.pos, opt.stepScale, from);
+    // Synkopen (halbe Schläge): Schwung passt in die kürzere Lücke
+    const gap = Math.min(1, st.beat - prevBeat);
+    const sw = Math.min(swing, 0.8 * gap * beatLen);
+    moves.push({ foot: st.foot, kind: st.kind, gap, tLand, tLift: tLand - (st.kind === 'weight' ? 0 : sw), from, to });
     foot.pos = to;
+    prevBeat = st.beat;
   }
   const duration = opt.leadIn + (opt.choreo[opt.choreo.length - 1].beat + 1) * beatLen + opt.tail;
 
@@ -139,6 +152,8 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
     us ^= us << 5;
     return (us >>> 0) / 4294967296;
   };
+  // Gewicht kommt an: Schritte und Gewichtswechsel, keine Taps (treibt die Knie)
+  const events: WeightEvent[] = moves.filter((m) => m.kind !== 'tap').map((m) => ({ foot: m.foot, t: m.tLand }));
   const frames: PoseFrame[] = [];
   const n = Math.round(duration * opt.fps);
   const sx = opt.view === 'front' ? 1 : -1;
@@ -146,7 +161,7 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
   let swapLeft = 0;
   for (let i = 0; i < n; i++) {
     const t = i / opt.fps;
-    const P = bodyAt(t, moves, beatLen, opt.legScale);
+    const P = bodyAt(t, moves, events, beatLen, opt.legScale);
     let lm: Landmark[] = P.map(([X, Y, F]) => {
       const px = opt.width / 2 + sx * X * opt.torsoPx;
       const py = opt.height * 0.9 - Y * opt.torsoPx + fs * F * DEPTH_GAIN * opt.torsoPx;
@@ -162,10 +177,23 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
   return { frames, width: opt.width, height: opt.height, fps: opt.fps, duration, view: opt.view, moves };
 }
 
-function target(to: Target, foot: Foot, other: [number, number], scale: number): [number, number] {
+/** Zielposition [X (links +), F (vorn +)] in Rumpflängen. Wird auch von der Übungsseite verwendet. */
+export function target(
+  to: Target,
+  foot: Foot,
+  other: [number, number],
+  scale: number,
+  own: [number, number] = other,
+): [number, number] {
   const s = foot === 'L' ? 1 : -1; // nach außen
   const [ox, of] = other;
   switch (to) {
+    case 'place':
+      return [own[0], own[1]];
+    case 'out':
+      return [ox + s * (0.3 + 0.45 * scale), of];
+    case 'heel':
+      return [ox + s * 0.3, of + 0.42];
     case 'side':
       return [ox + s * (0.3 + 0.45 * scale), of];
     case 'close':
@@ -226,7 +254,7 @@ function weightLeft(t: number, moves: Move[], beatLen: number): number {
     if (m.kind === 'tap') continue;
     const goal = m.foot === 'L' ? 0.88 : 0.12;
     const t0 = m.tLand - 0.1 * beatLen;
-    const t1 = m.tLand + 0.3 * beatLen;
+    const t1 = m.tLand + Math.min(0.3, 0.6 * m.gap) * beatLen;
     if (t <= t0) break;
     w = w + (goal - w) * smooth((t - t0) / (t1 - t0));
   }
@@ -234,21 +262,25 @@ function weightLeft(t: number, moves: Move[], beatLen: number): number {
 }
 
 /** Punkte im Tänzer-Koordinatensystem: [X, Höhe Y, Tiefe F], Einheit Rumpflänge. */
-function bodyAt(t: number, moves: Move[], beatLen: number, legScale: number): [number, number, number][] {
+function bodyAt(t: number, moves: Move[], events: WeightEvent[], beatLen: number, legScale: number): [number, number, number][] {
   const l = footAt('L', t, moves);
   const r = footAt('R', t, moves);
   const wl = weightLeft(t, moves, beatLen);
   const hipX = r.pos[0] + (l.pos[0] - r.pos[0]) * wl;
   const hipF = r.pos[1] + (l.pos[1] - r.pos[1]) * wl;
-  const hipY = 1.8 * legScale;
-  const tilt = (wl - 0.5) * 0.12;
-  const hipL: [number, number] = [hipX + 0.25, hipY + tilt];
-  const hipR: [number, number] = [hipX - 0.25, hipY - tilt];
+  // Die Knie treiben die Hüfte: Standbein drückt bis zum „&“ hoch, Spielbein gibt nach.
+  // Daraus ergeben sich Höhe und Neigung der Hüfte (Segmentlänge so, dass im Mittel 1,8 · Beinmaß).
+  const seg = (1.8 * legScale - 0.08) / (2 * Math.cos((14 * Math.PI) / 360));
+  const flex = kneeFlex(t, events, beatLen);
+  const side = (hx: number, foot: [number, number]) => Math.hypot(hx - foot[0], hipF - foot[1]);
+  const hipL: [number, number] = [hipX + 0.25, 0.08 + hipHeight(flex.L.deg, side(hipX + 0.25, l.pos), seg)];
+  const hipR: [number, number] = [hipX - 0.25, 0.08 + hipHeight(flex.R.deg, side(hipX - 0.25, r.pos), seg)];
+  const hipY = (hipL[1] + hipR[1]) / 2;
   const ankL: [number, number] = [l.pos[0], 0.08 + l.lift];
   const ankR: [number, number] = [r.pos[0], 0.08 + r.lift];
-  const bend = (12 * Math.PI) / 180;
-  const kneeL = knee(hipL, ankL, bend, 1);
-  const kneeR = knee(hipR, ankR, bend, -1);
+  // Im Bild von vorn ist nur ein Teil der Beugung sichtbar (das Knie geht vor allem nach vorn)
+  const kneeL = knee(hipL, ankL, (12 + 0.5 * flex.L.deg) * (Math.PI / 180), 1);
+  const kneeR = knee(hipR, ankR, (12 + 0.5 * flex.R.deg) * (Math.PI / 180), -1);
   const sh: [number, number] = [hipX, hipY + 1];
 
   const P: [number, number, number][] = Array.from({ length: LANDMARK_COUNT }, () => [sh[0], sh[1] + 0.55, hipF]);

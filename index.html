@@ -21,6 +21,7 @@
         <h1>Bachata Movement Analysis</h1>
         <p class="sub">Proof of Concept · Compare your movement with your dance teacher's reference</p>
         <p class="privacy">🔒 Your videos stay on this device. The analysis runs entirely in your browser, nothing is uploaded.</p>
+        <p class="sub"><a href="./practice.html">Practice page: dance along with an animated Bachata dominicana reference →</a></p>
       </div>
     </header>
 
@@ -43,7 +44,31 @@
 
       <section class="inputs">
         <article class="card" id="ref-card">
-          <h2><span class="num">1</span> Reference (teacher)</h2>
+          <h2><span class="num">1</span> Reference</h2>
+          <div class="src-options" role="radiogroup" aria-label="Reference source">
+            <label class="src-opt">
+              <input type="radio" name="ref-src" value="builtin" checked />
+              <strong>Built-in exercise</strong>
+              <small>No teacher video needed</small>
+            </label>
+            <label class="src-opt">
+              <input type="radio" name="ref-src" value="video" />
+              <strong>Teacher video</strong>
+              <small>A recording of your teacher</small>
+            </label>
+          </div>
+          <div data-src="builtin">
+            <label class="block">Exercise (Bachata dominicana)
+              <select id="ex-select"></select>
+            </label>
+            <div class="row">
+              <label>Tempo <input type="number" id="ex-bpm" min="30" max="200" step="1" value="108" /> BPM</label>
+            </div>
+            <label class="check"><input type="checkbox" id="ex-right" /> Start with the right foot</label>
+            <p class="hint" id="ex-hint"></p>
+            <a class="practice-link" id="ex-practice" href="./practice.html">Practise it first with the animated dancer →</a>
+          </div>
+          <div data-src="video" hidden>
           <label class="file">
             <input type="file" accept="video/*" id="ref-file" />
             <span>Choose video …</span>
@@ -81,10 +106,11 @@
             <p class="hint" data-mode="hips">If left empty, the 8-count cycle is detected automatically from the movement. With a beat, the charts show counts 1–8.</p>
             <p class="hint" data-mode="choreo" hidden>If left empty, the beat is estimated from the teacher's steps and the first step counts as “1”. With a beat, every step is labelled with its exact count.</p>
             <div class="row">
-              <label>BPM <input type="number" id="ref-bpm" min="60" max="200" step="1" placeholder="e.g. 124" /></label>
+              <label>BPM <input type="number" id="ref-bpm" min="30" max="200" step="1" placeholder="e.g. 124" /></label>
               <label>First “1” at <input type="number" id="ref-first" min="0" step="0.05" placeholder="sec" /></label>
             </div>
           </details>
+          </div>
         </article>
 
         <article class="card" id="stu-card">
