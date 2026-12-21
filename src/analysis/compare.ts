@@ -1,5 +1,6 @@
 import { alignShift, BINS, buildProfile, roll, type BeatInfo, type CycleProfile } from './cycle';
 import { computeFeatures, type FeatureSeries } from './features';
+import { cameraRoll, levelTrack } from './level';
 import { cleanTrack, type CleanTrack } from './signal';
 import { viewFamily, type FeatureKey, type PoseTrack, type ViewFamily } from './types';
 
@@ -41,6 +42,8 @@ export interface TrackAnalysis {
   clean: CleanTrack;
   features: FeatureSeries;
   profile: CycleProfile;
+  /** Schräg gestellte Kamera in Grad (nur Front/Rücken), in den Merkmalen bereits herausgerechnet */
+  roll: number;
 }
 
 export function analyzeTrack(track: PoseTrack, beat?: BeatInfo): TrackAnalysis {
@@ -51,9 +54,16 @@ export function analyzeTrack(track: PoseTrack, beat?: BeatInfo): TrackAnalysis {
       'Too few frames with the full body detected. Is your whole body (including feet) in frame and well lit?',
     );
   }
-  const features = computeFeatures(clean, track.view);
-  const profile = buildProfile(features, beat, viewFamily(track.view));
-  return { track, clean, features, profile };
+  const family = viewFamily(track.view);
+  const roll = family === 'frontal' ? cameraRoll(clean) : 0;
+  const raw = computeFeatures(clean, track.view);
+  // Merkmale aus dem begradigten Bild. Die Ankerpunkte des Overlays bleiben im Originalbild,
+  // damit das Skelett auf dem Video liegt.
+  const features = roll
+    ? { ...computeFeatures(levelTrack(clean, roll), track.view), anchorX: raw.anchorX, anchorY: raw.anchorY }
+    : raw;
+  const profile = buildProfile(features, beat, family);
+  return { track, clean, features, profile, roll };
 }
 
 export interface SidePeak {
@@ -247,6 +257,9 @@ function buildFeedback(c: Comparison, ref: TrackAnalysis, stu: TrackAnalysis): F
   return finishFeedback(out, c, ref, stu);
 }
 
+/** Wie viel ein Merkmal zum fehlenden Score beiträgt */
+const lost = (f: FeatureResult) => f.def.weight * (100 - f.score);
+
 /** Tempo-Hinweis und Lob, gemeinsam für alle Ansichten. */
 function finishFeedback(out: Feedback[], c: Comparison, ref: TrackAnalysis, stu: TrackAnalysis): Feedback[] {
   const bpmRef = (8 * 60) / ref.profile.period;
@@ -258,8 +271,15 @@ function finishFeedback(out: Feedback[], c: Comparison, ref: TrackAnalysis, stu:
   const problems = out.some((x) => x.level === 'bad' || x.level === 'warn');
   if (!problems && c.overall >= 85) {
     out.unshift({ level: 'good', text: 'Very good! Your movement closely matches the reference.' });
-  } else if (!problems) {
+  } else if (!problems && c.overall >= 70) {
     out.unshift({ level: 'good', text: 'Good! No major deviation found. The curves below show the finer details.' });
+  } else if (!problems) {
+    // Keine Regel greift, der Score ist trotzdem niedrig: nicht loben, sondern sagen, woran es liegt.
+    const weakest = c.features.reduce((a, b) => (lost(b) > lost(a) ? b : a));
+    out.unshift({
+      level: 'warn',
+      text: `No single big mistake stands out, but your movement differs from the reference overall. The biggest difference: ${weakest.def.short} (${weakest.score.toFixed(0)}%). See its curve below.`,
+    });
   }
   return out;
 }
@@ -321,6 +341,9 @@ function qualityWarnings(name: string, a: TrackAnalysis): string[] {
   }
   if (a.clean.meanVisibility < 0.6) {
     w.push(`${name}: body points poorly visible. Whole body in frame? Tight-fitting clothes, good lighting?`);
+  }
+  if (Math.abs(a.roll) >= 2) {
+    w.push(`${name}: the camera was tilted by about ${Math.abs(a.roll).toFixed(0)}°. This was corrected; a level camera is more accurate.`);
   }
   if (!a.profile.fromBeat && a.profile.confidence < 0.4) {
     w.push(`${name}: the movement cycle is irregular, so cycle detection is uncertain.`);

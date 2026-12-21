@@ -68,7 +68,7 @@ Die Übungsseite (`practice.html`, verlinkt oben auf der Startseite) zeigt eine 
 | Heel and toe taps (Golpes) | 16 | ✓ | – |
 | Combination (= 32er-Demo) | 32 | ✓ | – |
 
-**Eine Quelle für beides:** Die Übungen stehen in `src/analysis/exercises.ts`. Daraus erzeugt die Übungsseite die Animation und die Analyse die Referenz (`builtinReference`, über `synthChoreo`): gleiche Schritte, gleiche Zielpositionen (`target()` in `footwork-synth.ts`), gleiche Schrittgröße (`STEP_SCALE`, dominikanisch klein). Die Referenz wird in der Ansicht und im Bildformat des Schülervideos erzeugt, der Takt ist exakt bekannt. Für eine Aufnahme wird jede Übung auf 32 Zählzeiten wiederholt (8er-Übung 4×, 16er 2×).
+**Eine Quelle für beides:** Die Übungen stehen in `src/analysis/exercises.ts`. Daraus erzeugt die Übungsseite die Animation und die Analyse die Referenz (`builtinReference`, über `synthChoreo`): gleiche Schritte, gleiche Zielpositionen (`target()` in `footwork-synth.ts`), gleiche Schrittgröße (`STEP_SCALE`, dominikanisch klein). Die Referenz wird in der Ansicht (Front, Rücken oder Seite) und im Bildformat des Schülervideos erzeugt, der Takt ist exakt bekannt. Für eine Aufnahme wird jede Übung auf 32 Zählzeiten wiederholt (8er-Übung 4×, 16er 2×).
 
 **Grenzen:** Die Referenz ist ein Modell, kein Lehrer. Schrittfolge, Timing und Fußplatzierung sind aussagekräftig. Hüftneigung, Gewichtsverlagerung und Kniebeugung des Modells sind plausible Annahmen und sollten vom Tanzlehrer an echten Videos geprüft werden. Die Hüftanalyse braucht einen sich wiederholenden 8er-Zyklus, daher dort nur die 8er-Übungen.
 
@@ -95,6 +95,7 @@ Oben auf der Seite wählbar. Für Schrittfolgen statt eines sich wiederholenden 
 ### Grenzen (bewusst, Phase 0)
 
 - Seitenansicht nur im Modus Hüftbewegung. Links/rechts ist von der Seite nicht zuverlässig unterscheidbar, deshalb dort nur seitenunabhängige Merkmale. Noch nicht an echten Seitenvideos kalibriert (Toleranzen für Auf und Ab und Haltung sind Annahmen).
+- Eine schräg gestellte Kamera (bis etwa 12°) wird in der Front- und Rückenansicht aus Fuß- und Körperlinie erkannt und herausgerechnet (`src/analysis/level.ts`). In der Seitenansicht geht das nicht, dort das Handy gerade ausrichten.
 - Kniebeugung von vorn ist eine 3D-Schätzung des Pose-Modells, genauer ist die Seitenansicht.
 - Die Auswertung läuft im Haupt-Thread. Bei langen Videos reagiert die Seite währenddessen träge (Ausbau: Web Worker).
 - Die Hüftpunkte werden geschätzt. Weite Kleidung und schlechtes Licht verschlechtern das Ergebnis.

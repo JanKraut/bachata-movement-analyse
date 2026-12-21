@@ -4,7 +4,7 @@
  */
 import { DEPTH_GAIN, type Foot, type StepKind } from './footwork';
 import { hipHeight, kneeFlex, type WeightEvent } from './knees';
-import { gaussian, knee } from './synthetic';
+import { gaussian } from './synthetic';
 import { LANDMARK_COUNT, LM, type Landmark, type PoseFrame, type PoseTrack, type View } from './types';
 
 /**
@@ -162,10 +162,20 @@ export function synthChoreo(o: ChoreoSynthOptions = {}): PoseTrack & { moves: Mo
   for (let i = 0; i < n; i++) {
     const t = i / opt.fps;
     const P = bodyAt(t, moves, events, beatLen, opt.legScale);
+    const side = opt.view === 'side';
     let lm: Landmark[] = P.map(([X, Y, F]) => {
-      const px = opt.width / 2 + sx * X * opt.torsoPx;
-      const py = opt.height * 0.9 - Y * opt.torsoPx + fs * F * DEPTH_GAIN * opt.torsoPx;
-      return { x: px / opt.width + rnd() * opt.noise, y: py / opt.height + rnd() * opt.noise, z: 0, v: 0.95 };
+      // Seite: Der Tänzer schaut im Bild nach rechts, vorn/hinten liegt auf der Bildachse.
+      const px = opt.width / 2 + (side ? F : sx * X) * opt.torsoPx;
+      const py = opt.height * 0.9 - Y * opt.torsoPx + (side ? 0 : fs * F * DEPTH_GAIN * opt.torsoPx);
+      return {
+        x: px / opt.width + rnd() * opt.noise,
+        y: py / opt.height + rnd() * opt.noise,
+        z: 0,
+        v: 0.95,
+        // Wie MediaPipe worldLandmarks: Damit wird die Kniebeugung der Referenz genauso
+        // in 3D gemessen wie die des Schülers.
+        w: [X * 0.5, -Y * 0.5, -F * 0.5],
+      };
     });
     // Fehler des Pose-Modells nachbilden
     if (swapLeft <= 0 && opt.labelSwapProb > 0 && uni() < opt.labelSwapProb) swapLeft = 3 + Math.floor(uni() * 6);
@@ -261,6 +271,27 @@ function weightLeft(t: number, moves: Move[], beatLen: number): number {
   return w;
 }
 
+type P3 = [number, number, number];
+
+/** Leichte natürliche Vorlage des Oberkörpers (≈ 3°), sichtbar in der Seitenansicht */
+const POSTURE_LEAN = 0.05;
+
+/**
+ * Knie im Raum: Ober- und Unterschenkel je `seg` lang, das Knie geht nach vorn und leicht
+ * nach außen. Daraus folgt die echte Beugung, auch wenn sie von vorn kaum zu sehen ist.
+ */
+function knee3d(hip: P3, ank: P3, seg: number, outward: number): P3 {
+  const d = ank.map((v, k) => v - hip[k]);
+  const len = Math.hypot(...d);
+  const h = Math.sqrt(Math.max(0, seg * seg - (len * len) / 4));
+  // Beugerichtung senkrecht zur Beinachse
+  const dir = [0.25 * outward, 0, 1];
+  const along = d.reduce((a, v, k) => a + v * dir[k], 0) / (len * len);
+  const n = dir.map((v, k) => v - along * d[k]);
+  const nl = Math.hypot(...n);
+  return hip.map((v, k) => v + d[k] / 2 + (n[k] / nl) * h) as P3;
+}
+
 /** Punkte im Tänzer-Koordinatensystem: [X, Höhe Y, Tiefe F], Einheit Rumpflänge. */
 function bodyAt(t: number, moves: Move[], events: WeightEvent[], beatLen: number, legScale: number): [number, number, number][] {
   const l = footAt('L', t, moves);
@@ -278,23 +309,23 @@ function bodyAt(t: number, moves: Move[], events: WeightEvent[], beatLen: number
   const hipY = (hipL[1] + hipR[1]) / 2;
   const ankL: [number, number] = [l.pos[0], 0.08 + l.lift];
   const ankR: [number, number] = [r.pos[0], 0.08 + r.lift];
-  // Im Bild von vorn ist nur ein Teil der Beugung sichtbar (das Knie geht vor allem nach vorn)
-  const kneeL = knee(hipL, ankL, (12 + 0.5 * flex.L.deg) * (Math.PI / 180), 1);
-  const kneeR = knee(hipR, ankR, (12 + 0.5 * flex.R.deg) * (Math.PI / 180), -1);
+  const kneeL = knee3d([...hipL, hipF], [...ankL, l.pos[1]], seg, 1);
+  const kneeR = knee3d([...hipR, hipF], [...ankR, r.pos[1]], seg, -1);
   const sh: [number, number] = [hipX, hipY + 1];
+  const shF = hipF + POSTURE_LEAN;
 
-  const P: [number, number, number][] = Array.from({ length: LANDMARK_COUNT }, () => [sh[0], sh[1] + 0.55, hipF]);
+  const P: [number, number, number][] = Array.from({ length: LANDMARK_COUNT }, () => [sh[0], sh[1] + 0.55, shF]);
   const put = (k: number, p: [number, number], f: number) => (P[k] = [p[0], p[1], f]);
-  put(LM.L_SHOULDER, [sh[0] + 0.42, sh[1]], hipF);
-  put(LM.R_SHOULDER, [sh[0] - 0.42, sh[1]], hipF);
-  put(LM.L_ELBOW, [sh[0] + 0.6, sh[1] - 0.5], hipF);
-  put(LM.R_ELBOW, [sh[0] - 0.6, sh[1] - 0.5], hipF);
-  put(LM.L_WRIST, [sh[0] + 0.5, sh[1] - 0.9], hipF);
-  put(LM.R_WRIST, [sh[0] - 0.5, sh[1] - 0.9], hipF);
+  put(LM.L_SHOULDER, [sh[0] + 0.42, sh[1]], shF);
+  put(LM.R_SHOULDER, [sh[0] - 0.42, sh[1]], shF);
+  put(LM.L_ELBOW, [sh[0] + 0.6, sh[1] - 0.5], shF);
+  put(LM.R_ELBOW, [sh[0] - 0.6, sh[1] - 0.5], shF);
+  put(LM.L_WRIST, [sh[0] + 0.5, sh[1] - 0.9], shF);
+  put(LM.R_WRIST, [sh[0] - 0.5, sh[1] - 0.9], shF);
   put(LM.L_HIP, hipL, hipF);
   put(LM.R_HIP, hipR, hipF);
-  put(LM.L_KNEE, kneeL, (hipF + l.pos[1]) / 2);
-  put(LM.R_KNEE, kneeR, (hipF + r.pos[1]) / 2);
+  P[LM.L_KNEE] = kneeL;
+  P[LM.R_KNEE] = kneeR;
   put(LM.L_ANKLE, ankL, l.pos[1]);
   put(LM.R_ANKLE, ankR, r.pos[1]);
   put(LM.L_HEEL, [ankL[0] - 0.02, ankL[1] - 0.07], l.pos[1]);
