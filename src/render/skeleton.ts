@@ -48,7 +48,9 @@ export function ghostPoints(ref: TrackAnalysis, stu: TrackAnalysis, cmp: Compari
   if (!Number.isFinite(rx) || !Number.isFinite(ry)) return null;
 
   const scale = median(stu.features.torso) / median(ref.features.torso);
-  const mirror = ref.track.view !== stu.track.view ? -1 : 1;
+  // Front gegen Rücken bzw. Seitenansichten mit verschiedener Blickrichtung: spiegeln
+  const mirror =
+    ref.track.view === 'side' ? (ref.features.facing === stu.features.facing ? 1 : -1) : ref.track.view !== stu.track.view ? -1 : 1;
   return framePoints(ref, j).map((pt) =>
     pt ? [ax + mirror * (pt[0] - rx) * scale, ay + (pt[1] - ry) * scale] : null,
   );

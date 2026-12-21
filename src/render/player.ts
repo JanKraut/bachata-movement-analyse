@@ -54,7 +54,7 @@ export class OverlayPlayer {
         <button type="button" class="worst">Jump to weakest spot</button>
       </div>
       <p class="legend">
-        <span class="sw self"></span> Your skeleton (hip line <span class="dot good"></span> matches
+        <span class="sw self"></span> Your skeleton (hip line shows the ${cmp.features[0].def.short}: <span class="dot good"></span> matches
         <span class="dot warn"></span> slightly off <span class="dot bad"></span> clearly off)
         &nbsp; <span class="sw ghost"></span> reference in the same cycle phase, aligned to your feet
       </p>`;
@@ -193,10 +193,10 @@ export class OverlayPlayer {
       });
     }
 
-    const side = this.cmp.leftMask[bin] ? 'left' : 'right';
+    const side = this.cmp.sides ? ` · ${this.cmp.leftMask[bin] ? 'left' : 'right'} side` : '';
     const count = this.ref.profile.fromBeat ? `Count ${Math.floor(refPhase * 8) + 1}` : `Phase ${Math.round(refPhase * 100)}%`;
     this.hud.textContent = inActive
-      ? `${count} · ${side} side · hip tilt ${Math.round(hipScore * 100)}%`
+      ? `${count}${side} · ${tilt.def.short} ${Math.round(hipScore * 100)}%`
       : 'Outside the dance phase';
 
     const now = performance.now();

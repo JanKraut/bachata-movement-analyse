@@ -1,6 +1,6 @@
 import type { FeatureSeries } from './features';
 import { rollingStd } from './signal';
-import { FEATURE_KEYS, type FeatureKey } from './types';
+import { FEATURE_KEYS, type FeatureKey, type ViewFamily } from './types';
 
 /** Anzahl der Phasen-Stützstellen pro 8er-Zyklus. */
 export const BINS = 64;
@@ -19,6 +19,7 @@ export interface CycleProfile {
   confidence: number;
   /** true, wenn Takt und erste „1“ vorgegeben wurden */
   fromBeat: boolean;
+  family: ViewFamily;
   mean: Record<FeatureKey, Float64Array>;
   std: Record<FeatureKey, Float64Array>;
 }
@@ -31,15 +32,32 @@ export interface BeatInfo {
 
 export class AnalysisError extends Error {}
 
+/** Signale, an denen Bewegung und Zyklus erkannt werden. */
+function cycleSignals(s: FeatureSeries, family: ViewFamily): Float64Array[] {
+  return family === 'side' ? [s.bounce, s.kneeBend] : [s.hipShift, s.hipTilt];
+}
+
 /** Findet den Bereich, in dem tatsächlich getanzt wird (ohne Stillstand am Anfang/Ende). */
-export function activeRange(s: FeatureSeries): [number, number] {
+export function activeRange(s: FeatureSeries, family: ViewFamily = 'frontal'): [number, number] {
   const n = s.t.length;
   const fps = estimateFps(s.t);
-  const sd = rollingStd(s.hipShift, Math.max(3, Math.round(fps)));
-  let max = 0;
-  for (let i = 0; i < n; i++) if (sd[i] > max) max = sd[i];
-  if (max <= 0) throw new AnalysisError('No hip movement detected.');
-  const thr = 0.25 * max;
+  const win = Math.max(3, Math.round(fps));
+  const signals = family === 'side' ? cycleSignals(s, family) : [s.hipShift];
+  // Jedes Signal auf sein Maximum normieren, dann das stärkste pro Frame nehmen
+  const sd = new Float64Array(n);
+  let any = false;
+  for (const sig of signals) {
+    const r = rollingStd(sig, win);
+    let m = 0;
+    for (let i = 0; i < n; i++) if (r[i] > m) m = r[i];
+    if (!(m > 0)) continue;
+    any = true;
+    for (let i = 0; i < n; i++) sd[i] = Math.max(sd[i], r[i] / m);
+  }
+  if (!any) {
+    throw new AnalysisError(family === 'side' ? 'No movement detected. Is your whole body in frame?' : 'No hip movement detected.');
+  }
+  const thr = 0.25;
   let i0 = 0;
   while (i0 < n && !(sd[i0] > thr)) i0++;
   let i1 = n - 1;
@@ -62,7 +80,9 @@ export function estimatePeriod(
   i1: number,
   minSec = 1.5,
   maxSec = 8,
+  family: ViewFamily = 'frontal',
 ): { period: number; confidence: number } {
+  if (family === 'side') return estimateSidePeriod(s, i0, i1);
   const fps = estimateFps(s.t);
   const n = i1 - i0 + 1;
   const kMin = Math.max(2, Math.floor(minSec * fps));
@@ -70,17 +90,8 @@ export function estimatePeriod(
   if (kMax <= kMin + 2) {
     throw new AnalysisError('Video too short: please dance at least two complete 8-count cycles.');
   }
-  const signals = [s.hipShift, s.hipTilt].map((a) => zNormalize(a.subarray(i0, i1 + 1)));
-  const r = new Float64Array(kMax + 2);
-  for (let k = kMin - 1; k <= kMax + 1; k++) {
-    let acc = 0;
-    for (const x of signals) {
-      let sum = 0;
-      for (let i = 0; i + k < n; i++) sum += x[i] * x[i + k];
-      acc += sum / (n - k);
-    }
-    r[k] = acc / signals.length;
-  }
+  const signals = cycleSignals(s, 'frontal').map((a) => zNormalize(a.subarray(i0, i1 + 1)));
+  const r = autocorr(signals, kMin - 1, kMax + 1);
   const peaks: number[] = [];
   for (let k = kMin; k <= kMax; k++) if (r[k] > 0 && r[k] >= r[k - 1] && r[k] >= r[k + 1]) peaks.push(k);
   if (!peaks.length) throw new AnalysisError('No repeating movement cycle found. Please dance at least two complete 8-count cycles at a steady pace.');
@@ -93,6 +104,69 @@ export function estimatePeriod(
   const denom = a - 2 * b + c;
   const off = denom !== 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / denom)) : 0;
   return { period: (k + off) / fps, confidence: Math.max(0, Math.min(1, b)) };
+}
+
+/** Mittlere Autokorrelation mehrerer z-normierter Signale für Verschiebungen lo..hi. */
+function autocorr(signals: Float64Array[], lo: number, hi: number): Float64Array {
+  const n = signals[0].length;
+  const r = new Float64Array(hi + 1);
+  for (let k = Math.max(0, lo); k <= hi; k++) {
+    let acc = 0;
+    for (const x of signals) {
+      let sum = 0;
+      for (let i = 0; i + k < n; i++) sum += x[i] * x[i + k];
+      acc += sum / Math.max(1, n - k);
+    }
+    r[k] = acc / signals.length;
+  }
+  return r;
+}
+
+/** Parabolische Verfeinerung eines Maximums bei k. */
+function refine(r: Float64Array, k: number): number {
+  const a = r[k - 1];
+  const b = r[k];
+  const c = r[k + 1];
+  const denom = a - 2 * b + c;
+  return k + (denom !== 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / denom)) : 0);
+}
+
+/**
+ * Seitenansicht: Ohne seitliche Hüftbewegung gibt es kein klares 8er-Signal. Die Hüfte
+ * geht aber bei jedem Schritt auf und ab. Daraus wird die Dauer eines Schlags
+ * geschätzt (60–180 BPM), der 8er-Zyklus ist 8 Schläge lang und wird, wenn das Video
+ * lang genug ist, an der Autokorrelation um 8 Schläge nachgeschärft.
+ */
+export function estimateSidePeriod(s: FeatureSeries, i0: number, i1: number): { period: number; confidence: number } {
+  const fps = estimateFps(s.t);
+  const n = i1 - i0 + 1;
+  const signals = cycleSignals(s, 'side').map((a) => zNormalize(a.subarray(i0, i1 + 1)));
+  const bMin = Math.max(2, Math.floor((60 / 180) * fps));
+  const bMax = Math.ceil((60 / 60) * fps);
+  if (n < 8 * bMin * 1.5) {
+    throw new AnalysisError('Video too short: please dance at least two complete 8-count cycles.');
+  }
+  const r = autocorr(signals, bMin - 1, bMax + 1);
+  const peaks: number[] = [];
+  for (let k = bMin; k <= bMax; k++) if (r[k] > 0 && r[k] >= r[k - 1] && r[k] >= r[k + 1]) peaks.push(k);
+  if (!peaks.length) {
+    throw new AnalysisError('No steady step rhythm found. Please dance at a steady pace, or enter the BPM under “Set the beat”.');
+  }
+  const best = Math.max(...peaks.map((k) => r[k]));
+  const kb = peaks.find((p) => r[p] >= 0.85 * best)!;
+  const beat = refine(r, kb);
+  let period = (8 * beat) / fps;
+
+  // Nachschärfen über die volle Zykluslänge, falls genug Wiederholungen vorhanden sind
+  const lo = Math.floor(7.4 * beat);
+  const hi = Math.ceil(8.6 * beat);
+  if (hi + 1 < n * 0.7) {
+    const rc = autocorr(signals, lo - 1, hi + 1);
+    let kc = lo;
+    for (let k = lo; k <= hi; k++) if (rc[k] > rc[kc]) kc = k;
+    if (kc > lo && kc < hi) period = refine(rc, kc) / fps;
+  }
+  return { period, confidence: Math.max(0, Math.min(1, r[kb])) };
 }
 
 function zNormalize(a: ArrayLike<number>): Float64Array {
@@ -165,8 +239,8 @@ function fillCircular(a: Float64Array): Float64Array {
 }
 
 /** Erstellt das Zyklus-Profil (Durchschnittszyklus) eines Videos. */
-export function buildProfile(s: FeatureSeries, beat?: BeatInfo): CycleProfile {
-  const [i0, i1] = activeRange(s);
+export function buildProfile(s: FeatureSeries, beat?: BeatInfo, family: ViewFamily = 'frontal'): CycleProfile {
+  const [i0, i1] = activeRange(s, family);
   let period: number;
   let confidence: number;
   let t0: number;
@@ -177,12 +251,15 @@ export function buildProfile(s: FeatureSeries, beat?: BeatInfo): CycleProfile {
     confidence = 1;
     t0 = beat!.firstCountSec;
   } else {
-    ({ period, confidence } = estimatePeriod(s, i0, i1));
-    // Phase 0 = Hüfte passiert die Mitte und bewegt sich nach links.
+    ({ period, confidence } = estimatePeriod(s, i0, i1, 1.5, 8, family));
     t0 = s.t[i0];
-    const shift = fold(s.hipShift, s.t, i0, i1, period, t0).mean;
-    const b = upwardZeroCrossing(shift);
-    t0 += (b / BINS) * period;
+    if (family === 'frontal') {
+      // Phase 0 = Hüfte passiert die Mitte und bewegt sich nach links.
+      const shift = fold(s.hipShift, s.t, i0, i1, period, t0).mean;
+      const b = upwardZeroCrossing(shift);
+      t0 += (b / BINS) * period;
+    }
+    // Seitenansicht ohne Takt: Phase 0 = Tanzbeginn; der Vergleich gleicht die Lage aus.
   }
 
   const mean = {} as Record<FeatureKey, Float64Array>;
@@ -196,7 +273,7 @@ export function buildProfile(s: FeatureSeries, beat?: BeatInfo): CycleProfile {
   if (cycles < 1.5) {
     throw new AnalysisError('Too few repetitions: please dance at least two complete 8-count cycles.');
   }
-  return { period, t0, i0, i1, cycles, confidence, fromBeat, mean, std };
+  return { period, t0, i0, i1, cycles, confidence, fromBeat, family, mean, std };
 }
 
 function upwardZeroCrossing(a: Float64Array): number {
@@ -221,10 +298,16 @@ function upwardZeroCrossing(a: Float64Array): number {
  * Gleicht aus, dass Schüler und Lehrer an einer anderen Stelle im Zyklus beginnen.
  */
 export function alignShift(ref: CycleProfile, stu: CycleProfile): number {
-  const keys: [FeatureKey, number][] = [
-    ['hipShift', 1],
-    ['hipTilt', 1],
-  ];
+  const keys: [FeatureKey, number][] =
+    ref.family === 'side'
+      ? [
+          ['kneeBend', 1],
+          ['bounce', 1],
+        ]
+      : [
+          ['hipShift', 1],
+          ['hipTilt', 1],
+        ];
   let bestK = 0;
   let bestScore = -Infinity;
   for (let k = 0; k < BINS; k++) {

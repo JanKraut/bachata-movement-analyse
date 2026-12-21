@@ -32,6 +32,13 @@ export interface SynthOptions {
   stillSec?: number;
   noise?: number;
   seed?: number;
+  /** 3D-Weltkoordinaten mitliefern (wie MediaPipe worldLandmarks) */
+  world?: boolean;
+  /**
+   * Knie beugen sich zur Kamera hin statt seitlich (realistisch für die Frontansicht):
+   * im Bild wirkt das Bein gestreckt, nur die 3D-Daten zeigen die Beugung.
+   */
+  kneeDepth?: boolean;
 }
 
 export function synthTrack(o: SynthOptions = {}): PoseTrack {
@@ -55,6 +62,8 @@ export function synthTrack(o: SynthOptions = {}): PoseTrack {
     stillSec: 1.5,
     noise: 0.0015,
     seed: 1,
+    world: false,
+    kneeDepth: false,
     ...o,
   };
   const rnd = gaussian(opt.seed);
@@ -64,15 +73,33 @@ export function synthTrack(o: SynthOptions = {}): PoseTrack {
     const t = i / opt.fps;
     const env = envelope(t, opt.stillSec, opt.duration - opt.stillSec);
     const pts = bodyAt(t, env, opt);
-    const lm: Landmark[] = pts.map(([X, Y]) => {
+    // Tiefe der Knie (zur Kamera hin, in Rumpflängen), nur mit kneeDepth
+    const depth = new Map<number, number>();
+    if (opt.kneeDepth) {
+      for (const [h, k, a] of [
+        [LM.L_HIP, LM.L_KNEE, LM.L_ANKLE],
+        [LM.R_HIP, LM.R_KNEE, LM.R_ANKLE],
+      ]) {
+        const [hx, hy] = pts[h];
+        const [ax, ay] = pts[a];
+        const [kx, ky] = pts[k];
+        const mid: [number, number] = [(hx + ax) / 2, (hy + ay) / 2];
+        depth.set(k, Math.hypot(kx - mid[0], ky - mid[1]));
+        pts[k] = mid;
+      }
+    }
+    const lm: Landmark[] = pts.map(([X, Y], k) => {
       const px = opt.width / 2 + (opt.view === 'front' ? 1 : -1) * X * opt.torsoPx;
       const py = opt.height * 0.92 - Y * opt.torsoPx;
-      return {
+      const l: Landmark = {
         x: px / opt.width + rnd() * opt.noise,
         y: py / opt.height + rnd() * opt.noise,
         z: 0,
         v: 0.95,
       };
+      // Welt: Meter, Ursprung Hüfte, y nach unten, z negativ = zur Kamera
+      if (opt.world) l.w = [X * 0.5, -(Y - 1.85) * 0.5, -(depth.get(k) ?? 0) * 0.5];
+      return l;
     });
     frames.push({ t, lm });
   }
@@ -162,4 +189,109 @@ export function gaussian(seed: number): () => number {
     const u = Math.max(1e-12, uni());
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * uni());
   };
+}
+
+export interface SideSynthOptions {
+  duration?: number;
+  fps?: number;
+  /** Dauer eines 8er-Zyklus in Sekunden (4 s = 120 BPM) */
+  period?: number;
+  phaseSec?: number;
+  /** Grundbeugung der Knie in Grad */
+  kneeBend?: number;
+  /** Zusätzliche Beugung bei jedem Schritt in Grad */
+  kneeExtra?: number;
+  /** Oberkörperneigung in Grad, positiv = nach vorn */
+  lean?: number;
+  /** Schaukeln des Oberkörpers in Grad */
+  leanSway?: number;
+  /** +1 = Tänzer schaut im Bild nach rechts, −1 = nach links */
+  facing?: 1 | -1;
+  width?: number;
+  height?: number;
+  torsoPx?: number;
+  stillSec?: number;
+  noise?: number;
+  seed?: number;
+}
+
+/**
+ * Seitenansicht eines Bachata-Grundschritts: auf jedem Schritt (1–3, 5–7) gehen die
+ * Knie tiefer, auf dem Tap (4, 8) nur leicht. Die Hüfthöhe ergibt sich aus der Beinlänge.
+ */
+export function synthSideTrack(o: SideSynthOptions = {}): PoseTrack {
+  const opt = {
+    duration: 24,
+    fps: 30,
+    period: 4,
+    phaseSec: 0,
+    kneeBend: 12,
+    kneeExtra: 16,
+    lean: 3,
+    leanSway: 1,
+    facing: 1 as 1 | -1,
+    width: 1280,
+    height: 720,
+    torsoPx: 150,
+    stillSec: 1.5,
+    noise: 0.0015,
+    seed: 1,
+    ...o,
+  };
+  const rnd = gaussian(opt.seed);
+  const L = 0.9; // Ober- bzw. Unterschenkel in Rumpflängen
+  const frames: PoseFrame[] = [];
+  const n = Math.round(opt.duration * opt.fps);
+  for (let i = 0; i < n; i++) {
+    const t = i / opt.fps;
+    const env = envelope(t, opt.stillSec, opt.duration - opt.stillSec);
+    const beats = (8 * (t - opt.phaseSec)) / opt.period;
+    const count = ((Math.floor(beats) % 8) + 8) % 8;
+    const u = beats - Math.floor(beats);
+    const pulse = Math.sin(Math.PI * u) ** 2 * (count === 3 || count === 7 ? 0.3 : 1);
+    const bend = rad(opt.kneeBend + opt.kneeExtra * pulse * env);
+    const lean = rad(opt.lean + opt.leanSway * Math.sin((2 * Math.PI * (t - opt.phaseSec)) / opt.period) * env);
+    const half = Math.floor(((((t - opt.phaseSec) / opt.period) * 2) % 2 + 2) % 2); // welches Bein steht
+
+    const P: [number, number][] = Array.from({ length: LANDMARK_COUNT }, () => [0, 0]);
+    const floorY = 0.08;
+    const hipMid: [number, number] = [0, floorY + 2 * L * Math.cos(bend / 2)];
+    const legs: [number, number, number][] = [
+      [LM.L_HIP, LM.L_KNEE, LM.L_ANKLE],
+      [LM.R_HIP, LM.R_KNEE, LM.R_ANKLE],
+    ];
+    legs.forEach(([h, k, a], li) => {
+      const standing = li === half;
+      // Spielbein: etwas versetzt und leicht angehoben, gleiche Kniebeugung
+      const ank: [number, number] = standing ? [0.02, floorY] : [-0.08 * env, floorY + 0.03 * pulse * env];
+      const hip: [number, number] = [hipMid[0] + (li ? -0.02 : 0.02), hipMid[1]];
+      const b = Math.acos(Math.min(1, Math.hypot(hip[0] - ank[0], hip[1] - ank[1]) / (2 * L))) * 2;
+      P[h] = hip;
+      P[a] = ank;
+      P[k] = knee(hip, ank, b, 1);
+      const heel = a === LM.L_ANKLE ? LM.L_HEEL : LM.R_HEEL;
+      const toe = a === LM.L_ANKLE ? LM.L_FOOT : LM.R_FOOT;
+      P[heel] = [ank[0] - 0.06, ank[1] - 0.07];
+      P[toe] = [ank[0] + 0.18, ank[1] - 0.08];
+    });
+    const shMid: [number, number] = [hipMid[0] + Math.sin(lean), hipMid[1] + Math.cos(lean)];
+    P[LM.NOSE] = [shMid[0] + 0.15, shMid[1] + 0.5];
+    for (let k = 1; k <= 10; k++) P[k] = P[LM.NOSE];
+    P[LM.L_SHOULDER] = [shMid[0] + 0.02, shMid[1]];
+    P[LM.R_SHOULDER] = [shMid[0] - 0.02, shMid[1]];
+    P[LM.L_ELBOW] = [shMid[0] + 0.1, shMid[1] - 0.55];
+    P[LM.R_ELBOW] = [shMid[0] + 0.05, shMid[1] - 0.55];
+    P[LM.L_WRIST] = [shMid[0] + 0.3, shMid[1] - 0.8];
+    P[LM.R_WRIST] = [shMid[0] + 0.25, shMid[1] - 0.8];
+    for (const k of [17, 18, 19, 20, 21, 22]) P[k] = P[k % 2 ? LM.L_WRIST : LM.R_WRIST];
+
+    const lm: Landmark[] = P.map(([X, Y]) => ({
+      x: (opt.width / 2 + opt.facing * X * opt.torsoPx) / opt.width + rnd() * opt.noise,
+      y: (opt.height * 0.95 - Y * opt.torsoPx) / opt.height + rnd() * opt.noise,
+      z: 0,
+      v: 0.95,
+    }));
+    frames.push({ t, lm });
+  }
+  return { frames, width: opt.width, height: opt.height, fps: opt.fps, duration: opt.duration, view: 'side' };
 }

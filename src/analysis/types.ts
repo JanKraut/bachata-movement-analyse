@@ -5,6 +5,11 @@ export interface Landmark {
   z: number;
   /** Sichtbarkeit 0..1 */
   v: number;
+  /**
+   * 3D-Weltkoordinaten in Metern (MediaPipe worldLandmarks, Ursprung Hüftmitte, y nach unten).
+   * Fehlt bei alten Exporten und synthetischen Daten.
+   */
+  w?: [number, number, number];
 }
 
 export interface PoseFrame {
@@ -14,8 +19,15 @@ export interface PoseFrame {
   lm: Landmark[] | null;
 }
 
-/** Front = Tänzer schaut zur Kamera, Rücken = Kamera hinter dem Tänzer. */
-export type View = 'front' | 'back';
+/**
+ * Front = Tänzer schaut zur Kamera, Rücken = Kamera hinter dem Tänzer,
+ * Seite = Kamera seitlich (90°) zum Tänzer.
+ */
+export type View = 'front' | 'back' | 'side';
+
+/** Front und Rücken liefern dieselben Merkmale, die Seitenansicht eigene. */
+export type ViewFamily = 'frontal' | 'side';
+export const viewFamily = (v: View): ViewFamily => (v === 'side' ? 'side' : 'frontal');
 
 export interface PoseTrack {
   frames: PoseFrame[];
@@ -84,6 +96,11 @@ export const SKELETON_EDGES: [number, number][] = [
   [LM.R_ANKLE, LM.R_FOOT],
 ];
 
-export type FeatureKey = 'hipTilt' | 'hipShift' | 'shoulderTilt' | 'kneeBendL' | 'kneeBendR';
+export type FrontalFeatureKey = 'hipTilt' | 'hipShift' | 'shoulderTilt' | 'kneeBendL' | 'kneeBendR';
+export type SideFeatureKey = 'kneeBend' | 'bounce' | 'lean';
+export type FeatureKey = FrontalFeatureKey | SideFeatureKey;
 
-export const FEATURE_KEYS: FeatureKey[] = ['hipTilt', 'hipShift', 'shoulderTilt', 'kneeBendL', 'kneeBendR'];
+export const FRONTAL_KEYS: FrontalFeatureKey[] = ['hipTilt', 'hipShift', 'shoulderTilt', 'kneeBendL', 'kneeBendR'];
+export const SIDE_KEYS: SideFeatureKey[] = ['kneeBend', 'bounce', 'lean'];
+export const FEATURE_KEYS: FeatureKey[] = [...FRONTAL_KEYS, ...SIDE_KEYS];
+export const featureKeysFor = (f: ViewFamily): FeatureKey[] => (f === 'side' ? SIDE_KEYS : FRONTAL_KEYS);
