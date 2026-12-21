@@ -91,7 +91,7 @@ describe('Footwork: comparison with the reference', () => {
     const c = compareFootwork(ref(), stu, { bpm: 120, firstCountSec: 1.5 });
     const text = c.feedback.map((f) => f.text).join('\n');
     expect(c.matches[stepIdx(4)].dt).toBeGreaterThan(0.12);
-    expect(text).toMatch(/Count 5 at .*right foot.*late/);
+    expect(c.rhythm.map((f) => f.text).join('\n')).toMatch(/Count 5 at .*right foot.*late/);
     expect(c.matches[stepIdx(16)].status).toBe('missing');
     expect(text).toMatch(/Count 1 at .*no matching step/);
     expect(c.matches[stepIdx(26)].status).toBe('wrong-foot');

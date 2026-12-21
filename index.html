@@ -27,25 +27,21 @@
 
     <main class="wrap">
       <section class="mode card" role="radiogroup" aria-labelledby="mode-title">
-        <h2 id="mode-title">What do you want to check?</h2>
-        <div class="mode-options">
-          <label class="mode-opt">
-            <input type="radio" name="mode" value="hips" checked />
-            <strong>Hip movement</strong>
-            <small>Repeating basic step (e.g. Bachata Sensual): hip tilt, weight shift, quiet upper body</small>
-          </label>
-          <label class="mode-opt">
-            <input type="radio" name="mode" value="choreo" />
-            <strong>Choreography &amp; footwork</strong>
-            <small>A sequence of steps (e.g. Bachata Tradicional): steps, taps, crosses, timing and foot placement</small>
-          </label>
+        <h2 id="mode-title">What do you want to work on?</h2>
+        <div class="tabs">
+          <label class="tab"><input type="radio" name="mode" value="choreo" /> Steps</label>
+          <label class="tab"><input type="radio" name="mode" value="beat" /> Beat</label>
+          <label class="tab"><input type="radio" name="mode" value="hips" checked /> Hips</label>
         </div>
+        <p class="tab-info" data-mode="choreo" hidden>Right foot, right place: steps, taps and crosses. Timing is not judged here.</p>
+        <p class="tab-info" data-mode="beat" hidden>Do your steps land on the counts of the music? Nothing else is judged here.</p>
+        <p class="tab-info" data-mode="hips">Hip tilt, weight shift, knees and a quiet upper body in a repeating basic step.</p>
       </section>
 
       <section class="inputs">
         <article class="card" id="ref-card">
-          <h2><span class="num">1</span> Reference</h2>
-          <div class="src-options" role="radiogroup" aria-label="Reference source">
+          <h2><span class="num">1</span> <span id="ref-title">Reference</span></h2>
+          <div class="src-options" data-mode="hips choreo" role="radiogroup" aria-label="Reference source">
             <label class="src-opt">
               <input type="radio" name="ref-src" value="builtin" checked />
               <strong>Built-in exercise</strong>
@@ -62,7 +58,7 @@
               <select id="ex-select"></select>
             </label>
             <div class="row">
-              <label>Tempo <input type="number" id="ex-bpm" min="30" max="200" step="1" value="108" /> BPM</label>
+              <label>Tempo <input type="number" id="ex-bpm" min="30" max="200" step="any" value="108" /> BPM</label>
             </div>
             <label class="check"><input type="checkbox" id="ex-right" /> Start with the right foot</label>
             <p class="hint" id="ex-hint"></p>
@@ -79,7 +75,7 @@
               <li><strong>One dancer only</strong>, nobody else in the frame.</li>
               <li><strong>Tripod or phone set down</strong>, no zoom, no panning, no handheld.</li>
               <li data-mode="hips">Camera at <strong>hip height</strong>, level, about <strong>3–4 m</strong> away.</li>
-              <li data-mode="choreo" hidden>Camera at <strong>knee height</strong>, level, about <strong>3–4 m</strong> away, nothing in front of the feet.</li>
+              <li data-mode="choreo beat" hidden>Camera at <strong>knee height</strong>, level, about <strong>3–4 m</strong> away, nothing in front of the feet.</li>
               <li><strong>Whole body in frame</strong> from head to feet, with some margin, for the entire video.</li>
               <li><strong>60 fps</strong> if possible (30 fps minimum), good even light, no window behind you, calm background.</li>
               <li><strong>Tight-fitting clothes</strong> around the hips that contrast with the background. Long shirts, wide trousers and skirts hide the hips.</li>
@@ -128,20 +124,21 @@
               <li><strong>Only you</strong> in the frame, nobody walking through.</li>
               <li><strong>Tripod or phone set down</strong> (e.g. leaned against books), no zoom, no panning, no handheld.</li>
               <li data-mode="hips">Camera at <strong>hip height</strong>, level, about <strong>3–4 m</strong> away.</li>
-              <li data-mode="choreo" hidden>Camera at <strong>knee height</strong>, level, about <strong>3–4 m</strong> away, nothing in front of your feet.</li>
+              <li data-mode="choreo beat" hidden>Camera at <strong>knee height</strong>, level, about <strong>3–4 m</strong> away, nothing in front of your feet.</li>
               <li><strong>Whole body in frame</strong> from head to feet, with some margin. Check before you start: lift your arms and take a step to each side.</li>
               <li data-mode="hips"><strong>Side view</strong>: stand exactly side-on to the camera (90°), at hip height, and stay close to your spot.</li>
               <li>Use the <strong>main (rear) camera</strong> if you can. The selfie camera often mirrors the video.</li>
-              <li data-mode="choreo" hidden>Used the selfie camera? Tick <strong>“My video is mirrored”</strong> below.</li>
+              <li data-mode="choreo beat" hidden>Used the selfie camera? Tick <strong>“My video is mirrored”</strong> below.</li>
               <li><strong>60 fps</strong> if possible (30 fps minimum), good even light, no window behind you.</li>
               <li><strong>Tight-fitting clothes</strong> around the hips that contrast with the background. Long shirts, wide trousers and skirts hide the hips.</li>
               <li>Start by <strong>standing still for about 2 seconds</strong>, then start dancing.</li>
               <li data-mode="hips">Dance <strong>the same exercise</strong> as the reference at a steady pace, <strong>at least 4 complete 8-count cycles</strong> (8 is better).</li>
+              <li data-mode="beat" hidden>Play the <strong>practice page on a second device</strong> (laptop, tablet), loud enough to be heard in the video. Start filming <strong>before you press play</strong>, so the count-in is included.</li>
               <li data-mode="choreo" hidden>Dance <strong>the same sequence</strong> as the teacher, from start to end. Your tempo may differ.</li>
               <li>Dance <strong>naturally</strong>, the way you practise. Don't look at the phone while dancing.</li>
             </ul>
           </details>
-          <video class="preview" id="stu-preview" controls muted playsinline hidden></video>
+          <video class="preview" id="stu-preview" controls playsinline hidden></video>
           <div class="row">
             <label>View
               <select id="stu-view">
@@ -151,9 +148,21 @@
               </select>
             </label>
           </div>
-          <label class="check" data-mode="choreo" hidden>
+          <label class="check" data-mode="choreo beat" hidden>
             <input type="checkbox" id="stu-mirrored" /> My video is mirrored (filmed with the front / selfie camera)
           </label>
+          <div class="beat-src" data-mode="beat" hidden>
+            <h3>Which beat did you dance to?</h3>
+            <label class="check"><input type="radio" name="beat-src" value="practice" checked /> The beat of the practice page (found in your video automatically)</label>
+            <label class="check"><input type="radio" name="beat-src" value="manual" /> Another song</label>
+            <div id="beat-manual" hidden>
+              <p class="hint">Enter the tempo of the song in step 1. Then pause the preview above exactly on the first “1” you dance to.</p>
+              <div class="row">
+                <label>First “1” at <input type="number" id="stu-first" min="0" step="0.01" placeholder="sec" /></label>
+                <button type="button" id="stu-first-set">Use preview position</button>
+              </div>
+            </div>
+          </div>
         </article>
       </section>
 

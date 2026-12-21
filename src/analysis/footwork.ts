@@ -523,6 +523,8 @@ export interface ChoreoFeedback {
   text: string;
   /** Zeit im Schülervideo zum Hinspringen */
   t?: number;
+  /** Zusammenfassung, kein Hinweis zum Üben */
+  summary?: boolean;
 }
 
 export interface ChoreoComparison {
@@ -540,6 +542,8 @@ export interface ChoreoComparison {
   timingTol: number;
   mirroredSuspected: boolean;
   feedback: ChoreoFeedback[];
+  /** Rhythmus im Vergleich zur Referenz: nur zur Information, zählt nicht zum Score */
+  rhythm: ChoreoFeedback[];
   warnings: string[];
 }
 
@@ -551,6 +555,7 @@ export function compareFootwork(ref: FootworkAnalysis, stu: FootworkAnalysis, be
   const alt = compareCore(ref, mirrorAnalysis(stu), beat);
   cmp.mirroredSuspected = alt.overall >= 60 && alt.overall > cmp.overall + 15;
   cmp.feedback = buildFeedback(cmp);
+  cmp.rhythm = buildRhythm(cmp);
   cmp.warnings = buildWarnings(ref, stu, cmp);
   return cmp;
 }
@@ -656,7 +661,6 @@ function compareCore(ref: FootworkAnalysis, stu: FootworkAnalysis, beat?: BeatIn
     const local = nb.length >= 4 ? median(nb) : 0;
     m.dtLocal = m.dt - local;
     m.timingScore = clamp(1 - Math.max(0, Math.abs(m.dtLocal) - 0.06) / timingTol, 0, 1);
-    m.score = stepScore(m.timingScore, m.placementScore, m.kindOk, m.placementOk);
   }
   const [s0, s1] = [map.toStu(ref.range[0]), map.toStu(ref.range[1])];
   const extras = stu.steps.filter((s) => !used.has(s) && s.t >= s0 && s.t <= s1);
@@ -682,6 +686,7 @@ function compareCore(ref: FootworkAnalysis, stu: FootworkAnalysis, beat?: BeatIn
     timingTol,
     mirroredSuspected: false,
     feedback: [],
+    rhythm: [],
     warnings: [],
   };
 }
@@ -694,13 +699,13 @@ function scoreMatch(r: Step, s: Step, expected: number, count: string, tol: numb
   let placementScore = clamp(1 - Math.max(0, placeErr - 0.12) / 0.5, 0, 1);
   if (!placementOk) placementScore = Math.min(placementScore, 0.35);
   const kindOk = r.kind === s.kind;
-  const score = stepScore(timingScore, placementScore, kindOk, placementOk);
+  const score = stepScore(placementScore, kindOk, placementOk);
   return { ref: r, stu: s, status: 'ok', expected, dt, dtLocal: dt, placeErr, placementOk, kindOk, timingScore, placementScore, score, count };
 }
 
-/** Gesamtwert eines Schritts; ein echter Fehler (falsche Platzierung, Tap/Schritt verwechselt) ist nie „gut“. */
-function stepScore(timing: number, placement: number, kindOk: boolean, placementOk: boolean): number {
-  let s = 0.4 * timing + 0.4 * placement + 0.2 * (kindOk ? 1 : 0.3);
+/** Gesamtwert eines Schritts, ohne Timing (das hat eine eigene Auswertung, siehe timing.ts); ein echter Fehler (falsche Platzierung, Tap/Schritt verwechselt) ist nie „gut“. */
+function stepScore(placement: number, kindOk: boolean, placementOk: boolean): number {
+  let s = 0.67 * placement + 0.33 * (kindOk ? 1 : 0.3);
   if (!kindOk) s = Math.min(s, 0.6);
   if (!placementOk) s = Math.min(s, 0.5);
   return s;
@@ -822,28 +827,12 @@ function buildFeedback(c: ChoreoComparison): ChoreoFeedback[] {
   const missing = c.matches.filter((m) => m.status === 'missing');
   const wrong = c.matches.filter((m) => m.status === 'wrong-foot');
   out.push({
+    summary: true,
     level: missing.length + wrong.length === 0 ? 'good' : missing.length + wrong.length <= 2 ? 'warn' : 'bad',
     text: `${ok.length} of ${c.matches.length} steps match the reference${
       missing.length ? `, ${missing.length} missing` : ''
     }${wrong.length ? `, ${wrong.length} with the wrong foot` : ''}${c.extras.length ? `, ${c.extras.length} extra` : ''}.`,
   });
-
-  // Systematisches Timing pro Fuß
-  for (const foot of ['L', 'R'] as Foot[]) {
-    const ds = ok.filter((m) => m.ref.foot === foot).map((m) => m.dt);
-    if (ds.length < 3) continue;
-    const mean = ds.reduce((a, b) => a + b, 0) / ds.length;
-    const sameSign = ds.filter((d) => Math.sign(d) === Math.sign(mean) && Math.abs(d) > 0.05).length / ds.length;
-    if (Math.abs(mean) > 0.08 && sameSign >= 0.6) {
-      out.push({
-        level: Math.abs(mean) > c.timingTol ? 'bad' : 'warn',
-        text: `Your ${footName(foot)} is usually ${mean > 0 ? 'late' : 'early'} (about ${Math.abs(mean).toFixed(2)} s, ≈ ${fracBeat(
-          Math.abs(mean),
-          c.beatLen,
-        )}).`,
-      });
-    }
-  }
 
   // Schrittgröße
   for (const p of ['side', 'forward', 'back'] as Placement[]) {
@@ -902,6 +891,39 @@ function buildFeedback(c: ChoreoComparison): ChoreoFeedback[] {
             : `${at(m)} (${footName(m.ref.foot)}): the teacher takes the weight here; you only tap.`,
       });
     }
+  }
+  spots.sort((a, b) => b.sev - a.sev);
+  out.push(...spots.slice(0, 6).map(({ sev: _s, ...f }) => f));
+  if (spots.length > 6) out.push({ level: 'info', text: `…and ${spots.length - 6} more spots, see the step timeline.` });
+
+  if (c.overall >= 85 && spots.length === 0) {
+    out.push({ level: 'good', text: 'Steps and foot placement match the reference well.' });
+  }
+  return out;
+}
+
+/** Rhythmus relativ zur Referenz. Ob die Schritte zur Musik passen, prüft timing.ts. */
+function buildRhythm(c: ChoreoComparison): ChoreoFeedback[] {
+  const out: ChoreoFeedback[] = [];
+  const ok = c.matches.filter((m) => m.status === 'ok');
+  // Systematisches Timing pro Fuß
+  for (const foot of ['L', 'R'] as Foot[]) {
+    const ds = ok.filter((m) => m.ref.foot === foot).map((m) => m.dt);
+    if (ds.length < 3) continue;
+    const mean = ds.reduce((a, b) => a + b, 0) / ds.length;
+    const sameSign = ds.filter((d) => Math.sign(d) === Math.sign(mean) && Math.abs(d) > 0.05).length / ds.length;
+    if (Math.abs(mean) > 0.08 && sameSign >= 0.6) {
+      out.push({
+        level: Math.abs(mean) > c.timingTol ? 'bad' : 'warn',
+        text: `Your ${footName(foot)} is usually ${mean > 0 ? 'late' : 'early'} (about ${Math.abs(mean).toFixed(2)} s, ≈ ${fracBeat(
+          Math.abs(mean),
+          c.beatLen,
+        )}).`,
+      });
+    }
+  }
+  const spots: (ChoreoFeedback & { sev: number })[] = [];
+  for (const m of ok) {
     if (Math.abs(m.dtLocal) > c.timingTol * 0.7) {
       spots.push({
         level: Math.abs(m.dtLocal) > c.timingTol * 1.3 ? 'bad' : 'warn',
@@ -912,12 +934,7 @@ function buildFeedback(c: ChoreoComparison): ChoreoFeedback[] {
     }
   }
   spots.sort((a, b) => b.sev - a.sev);
-  out.push(...spots.slice(0, 6).map(({ sev: _s, ...f }) => f));
-  if (spots.length > 6) out.push({ level: 'info', text: `…and ${spots.length - 6} more spots, see the step timeline.` });
-
-  if (c.overall >= 85 && spots.length === 0) {
-    out.push({ level: 'good', text: 'Steps, timing and foot placement match the reference well.' });
-  }
+  out.push(...spots.slice(0, 4).map(({ sev: _s, ...f }) => f));
   return out;
 }
 

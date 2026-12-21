@@ -7,6 +7,7 @@
 import type { Foot } from '../analysis/footwork';
 import { target, type ChoreoStep, type Target } from '../analysis/footwork-synth';
 import { DEFAULT_BPM, EXERCISES, STEP_SCALE, defaultRepeats, mirrorSteps, type Exercise } from '../analysis/exercises';
+import { soundsAt } from '../audio/practice-beat';
 import { KNEE_SOFT, PUSH_UP_BEATS, hipHeight, kneeFlex, type KneePhase, type WeightEvent } from '../analysis/knees';
 
 type V2 = [number, number];
@@ -798,6 +799,8 @@ function selectEx(id: string): void {
   // Adresse der Analyse: neben dieser Seite, außer eine eigenständige Kopie gibt sie per <meta name="analysis-url"> vor
   const app = document.querySelector<HTMLMetaElement>('meta[name="analysis-url"]')?.content || './index.html';
   $<HTMLAnchorElement>('checkLink').href = `${app}?${params}`;
+  params.set('mode', 'beat');
+  $<HTMLAnchorElement>('beatLink').href = `${app}?${params}`;
   if (st.beat >= model.L) st.beat %= model.L;
   save();
   renderBeats(-1);
@@ -903,7 +906,7 @@ function guira(t: number, v: number): void {
   s.start(t);
   s.stop(t + 0.08);
 }
-function bongo(t: number, fr: number, v: number, dur = 0.14): void {
+function bongo(t: number, fr: number, v: number, dur: number): void {
   const o = ac!.createOscillator();
   o.frequency.setValueAtTime(fr, t);
   o.frequency.exponentialRampToValueAtTime(fr * 0.65, t + dur);
@@ -920,20 +923,10 @@ function schedule(): void {
     const n = nextEighth++;
     const t = Math.max(ac.currentTime, startAt + n * 0.5 * beatSec());
     if (!st.sound) continue;
-    const beat = n / 2;
-    if (st.once && beat >= runBeats()) continue;
-    if (beat < 0) {
-      if (n % 2 === 0) bongo(t, 520, 0.35, 0.08);
-      continue;
-    }
-    const c = Math.floor(beat) % 8;
-    guira(t, n % 2 === 0 ? 0.22 : 0.12);
-    if (n % 2 === 0) {
-      if (c === 0 || c === 4) {
-        bongo(t, 75, 0.6, 0.28);
-        bongo(t, 210, 0.35);
-      } else if (c === 3 || c === 7) bongo(t, 400, 0.45, 0.1);
-      else bongo(t, 270, 0.32);
+    if (st.once && n / 2 >= runBeats()) continue;
+    for (const snd of soundsAt(n)) {
+      if (snd.kind === 'guira') guira(t, snd.volume);
+      else bongo(t, snd.freq, snd.volume, snd.dur);
     }
   }
 }
