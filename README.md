@@ -31,6 +31,8 @@ Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach 
 
 **Ausprobieren ohne eigene Videos:** Auf „Demo with sample data“ klicken. Das zeigt das Ergebnis für künstliche Bewegungsdaten: im Modus „Hip movement“ Lehrer sauber, Schüler mit schwacher linker Seite; im Modus „Choreography & footwork“ eine 32er-Tradicional-Folge, in der der Schüler absichtlich ein paar Fehler macht.
 
+**Ohne Lehrervideo (eingebaute Übungen):** Unter „Reference“ ist „Built-in exercise“ voreingestellt. Übung, Tempo und Startfuß wählen, nur das eigene Video hochladen, „Analyze“. Die Referenz wird aus dem Bewegungsmodell erzeugt (siehe unten).
+
 **Mit Videos:**
 
 1. Referenzvideo des Lehrers wählen („Reference“), Ansicht einstellen (Front/Rücken/Seite). Optional BPM und Zeitpunkt der ersten „1“ angeben.
@@ -50,6 +52,25 @@ Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach 
 | Feedback | Konkrete Hinweise auf Englisch, z. B. „On the left side your hip tilts too little: 4.6° instead of 9.0°“ |
 | Overlay | Eigenes Skelett (Hüftlinie grün/gelb/rot) + Referenz-„Geist“ in derselben Zyklusphase, Zeitlupe, Sprung zur schwächsten Stelle |
 | Kurven | Durchschnittszyklus Soll gegen Ist je Merkmal, mit markierten Problemstellen |
+
+### Übungsseite und eingebaute Referenz (Bachata dominicana)
+
+Die Übungsseite (`practice.html`, verlinkt oben auf der Startseite) zeigt eine animierte Figur von vorn (gespiegelt zum Mittanzen), von der Seite und von oben (Fußabdrücke, nächster Schritt), mit Zählzeiten, Ansage, Güira-/Bongo-Beat, Tempo 70–150 BPM, Gewichtsverteilung, Hüftneigung und Kniebeugung. Eine Knie-Zeitleiste pro Takt und Pfeile an den Knien zeigen, wann man sich aus dem Knie hochdrückt: Auf der Zählzeit weich aufsetzen, bis zum „&“ das Standbein strecken, das andere Knie gibt nach. Beim Tap bleibt das Standbein gestreckt. Dieses Knie-Modell (`src/analysis/knees.ts`) treibt auch Hüfthöhe und -neigung der eingebauten Referenz. Optional die Tracking-Punkte wie im Overlay der Analyse und „Stop after … counts“ zum Filmen.
+
+| Übung | Zählzeiten | Fußarbeit | Hüfte |
+|---|---|---|---|
+| Basic side to side (Básico lateral) | 8 | ✓ | ✓ |
+| Basic in place (Básico en el sitio) | 8 | ✓ | ✓ |
+| Forward and back (Adelante y atrás) | 8 | ✓ | ✓ |
+| Box (El cuadro) | 8 | ✓ | ✓ |
+| Cross behind and in front (Cruzado) | 8 | ✓ | ✓ |
+| Syncopated basic (Básico con síncopa) | 8 | ✓ | ✓ |
+| Heel and toe taps (Golpes) | 16 | ✓ | – |
+| Combination (= 32er-Demo) | 32 | ✓ | – |
+
+**Eine Quelle für beides:** Die Übungen stehen in `src/analysis/exercises.ts`. Daraus erzeugt die Übungsseite die Animation und die Analyse die Referenz (`builtinReference`, über `synthChoreo`): gleiche Schritte, gleiche Zielpositionen (`target()` in `footwork-synth.ts`), gleiche Schrittgröße (`STEP_SCALE`, dominikanisch klein). Die Referenz wird in der Ansicht und im Bildformat des Schülervideos erzeugt, der Takt ist exakt bekannt. Für eine Aufnahme wird jede Übung auf 32 Zählzeiten wiederholt (8er-Übung 4×, 16er 2×).
+
+**Grenzen:** Die Referenz ist ein Modell, kein Lehrer. Schrittfolge, Timing und Fußplatzierung sind aussagekräftig. Hüftneigung, Gewichtsverlagerung und Kniebeugung des Modells sind plausible Annahmen und sollten vom Tanzlehrer an echten Videos geprüft werden. Die Hüftanalyse braucht einen sich wiederholenden 8er-Zyklus, daher dort nur die 8er-Übungen.
 
 ### Modus „Choreography & footwork“ (Bachata Tradicional)
 
@@ -99,10 +120,11 @@ npm run build     # statische Seite nach dist/
 
 ```
 src/
-├── analysis/   Merkmale, Glättung, Zykluserkennung, Vergleich, Feedback (ohne DOM, getestet)
+├── analysis/   Merkmale, Glättung, Zykluserkennung, Vergleich, Feedback, Übungen (ohne DOM, getestet)
+├── practice/   Übungsseite (animierte Figur, Beat)
 ├── pose/       MediaPipe-Anbindung und Bild-für-Bild-Auswertung des Videos
 ├── render/     Kurven, Skelett, Overlay-Player
-└── main.ts     Oberfläche
+└── main.ts     Oberfläche der Analyse
 scripts/setup-assets.mjs   Modell + WebAssembly nach public/ legen
 tests/                      Vitest
 ```

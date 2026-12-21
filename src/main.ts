@@ -4,6 +4,7 @@ import type { BeatInfo } from './analysis/cycle';
 import { synthSideTrack, synthTrack } from './analysis/synthetic';
 import { analyzeFootwork, compareFootwork } from './analysis/footwork';
 import { DEFAULT_CHOREO, synthChoreo } from './analysis/footwork-synth';
+import { DEFAULT_BPM, EXERCISES, builtinReference, defaultRepeats, exerciseById } from './analysis/exercises';
 import { renderChoreoResults } from './render/choreo';
 import type { PoseTrack, View } from './analysis/types';
 import { activeDelegate, extractPoses, type ModelVariant } from './pose/landmarker';
@@ -49,12 +50,61 @@ function setMode(next: Mode): void {
     side.disabled = mode === 'choreo';
     if (mode === 'choreo' && sel.value === 'side') sel.value = 'front';
   }
+  fillExercises();
   player?.destroy();
   player = null;
   $('results').hidden = true;
   $('results').innerHTML = '';
   setStatus('');
 }
+
+/* ---------- Reference source: built-in exercise or teacher video ---------- */
+
+type RefSource = 'builtin' | 'video';
+let refSource: RefSource = 'builtin';
+
+function setRefSource(next: RefSource): void {
+  refSource = next;
+  document.querySelectorAll<HTMLElement>('[data-src]').forEach((el) => (el.hidden = el.dataset.src !== refSource));
+  const radio = document.getElementById(`ref-src-${next}`) as HTMLInputElement | null;
+  if (radio) radio.checked = true;
+  updateButtons();
+}
+
+/** Exercises that work with the current mode (hip analysis needs a repeating 8-count cycle). */
+function fillExercises(): void {
+  const sel = $<HTMLSelectElement>('ex-select');
+  const prev = sel.value;
+  const list = EXERCISES.filter((e) => e.modes.includes(mode));
+  sel.innerHTML = list.map((e) => `<option value="${e.id}">${esc(e.name)} · ${e.counts} counts</option>`).join('');
+  if (list.some((e) => e.id === prev)) sel.value = prev;
+  updateExerciseHint();
+}
+
+function readExercise() {
+  const ex = exerciseById($<HTMLSelectElement>('ex-select').value) ?? EXERCISES[0];
+  const bpmVal = Number($<HTMLInputElement>('ex-bpm').value);
+  const bpm = bpmVal >= 30 && bpmVal <= 200 ? bpmVal : DEFAULT_BPM;
+  return { ex, bpm, startRight: $<HTMLInputElement>('ex-right').checked };
+}
+
+function updateExerciseHint(): void {
+  const { ex, bpm, startRight } = readExercise();
+  const reps = defaultRepeats(ex);
+  const total = reps * ex.counts;
+  $('ex-hint').textContent =
+    `Dance “${ex.name}” ${reps === 1 ? 'once' : `${reps} times in a row`} (${total} counts) at about ${bpm} BPM, ` +
+    `starting with the ${startRight ? 'right' : 'left'} foot. Your tempo may differ a little. ` +
+    `The reference is generated in the same view as your video.`;
+  const params = new URLSearchParams({ exercise: ex.id, bpm: String(bpm), right: startRight ? '1' : '0' });
+  $<HTMLAnchorElement>('ex-practice').href = `./practice.html?${params}`;
+}
+
+for (const id of ['ex-select', 'ex-bpm', 'ex-right']) $(id).addEventListener('input', updateExerciseHint);
+document.querySelectorAll<HTMLInputElement>('input[name="ref-src"]').forEach((r) => {
+  r.id = `ref-src-${r.value}`;
+  r.addEventListener('change', () => r.checked && refSource !== r.value && setRefSource(r.value as RefSource));
+});
 
 document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((r) =>
   r.addEventListener('change', () => r.checked && setMode(r.value as Mode)),
@@ -78,7 +128,8 @@ for (const which of ['ref', 'stu'] as const) {
 }
 
 function updateButtons(): void {
-  $<HTMLButtonElement>('analyze').disabled = !(slots.ref.file && slots.stu.file) || !!abort;
+  const refReady = refSource === 'builtin' || !!slots.ref.file;
+  $<HTMLButtonElement>('analyze').disabled = !(refReady && slots.stu.file) || !!abort;
 }
 
 function setStatus(text: string, kind: 'info' | 'error' = 'info'): void {
@@ -180,24 +231,41 @@ $('analyze').addEventListener('click', async () => {
   const started = performance.now();
   let stage = 'Reference';
   try {
-    const refTrack = await getTrack('ref', 'Reference', abort.signal);
-    stage = 'Your video';
-    const stuTrack = await getTrack('stu', 'Your video', abort.signal);
+    let refTrack: PoseTrack;
+    let stuTrack: PoseTrack;
+    let beat: BeatInfo | undefined;
+    let refNote = '';
+    if (refSource === 'builtin') {
+      // Built-in reference: generated in the student's view and frame size, beat known exactly
+      stage = 'Your video';
+      stuTrack = await getTrack('stu', 'Your video', abort.signal);
+      stage = 'Reference';
+      const { ex, bpm, startRight } = readExercise();
+      const built = builtinReference(ex, { bpm, startRight, view: stuTrack.view, width: stuTrack.width, height: stuTrack.height });
+      refTrack = built.track;
+      beat = built.beat;
+      refNote = ` · reference: built-in “${ex.name}” at ${bpm} BPM`;
+    } else {
+      refTrack = await getTrack('ref', 'Reference', abort.signal);
+      stage = 'Your video';
+      stuTrack = await getTrack('stu', 'Your video', abort.signal);
+      beat = readBeat();
+    }
     setStatus('Comparing …');
     const done = () =>
-      setStatus(`Done in ${((performance.now() - started) / 1000).toFixed(0)} s · processed locally (${activeDelegate ?? '–'})`);
+      setStatus(`Done in ${((performance.now() - started) / 1000).toFixed(0)} s · processed locally (${activeDelegate ?? '–'})${refNote}`);
     if (mode === 'choreo') {
       stage = 'Reference';
       const ref = analyzeFootwork(refTrack);
       stage = 'Your video';
       const stu = analyzeFootwork(stuTrack, { mirrored: $<HTMLInputElement>('stu-mirrored').checked });
       stage = 'Comparison';
-      const cmp = compareFootwork(ref, stu, readBeat());
+      const cmp = compareFootwork(ref, stu, beat);
       done();
       showChoreo(ref, stu, cmp, slots.stu.url);
     } else {
       stage = 'Reference';
-      const ref = analyzeTrack(refTrack, readBeat());
+      const ref = analyzeTrack(refTrack, beat);
       stage = 'Your video';
       const stu = analyzeTrack(stuTrack);
       const cmp = compare(ref, stu);
@@ -396,3 +464,21 @@ function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 }
 
+
+/* ---------- Start: preset from a link of the practice page (?ref=builtin&exercise=…&bpm=…&right=1&mode=choreo) ---------- */
+{
+  const q = new URLSearchParams(location.search);
+  const m = q.get('mode');
+  if (m === 'choreo' || m === 'hips') {
+    const radio = document.querySelector<HTMLInputElement>(`input[name="mode"][value="${m}"]`);
+    if (radio) radio.checked = true;
+    setMode(m);
+  } else fillExercises();
+  const ex = q.get('exercise');
+  if (ex && exerciseById(ex)) $<HTMLSelectElement>('ex-select').value = ex;
+  const bpm = Number(q.get('bpm'));
+  if (bpm >= 30 && bpm <= 200) $<HTMLInputElement>('ex-bpm').value = String(bpm);
+  if (q.has('right')) $<HTMLInputElement>('ex-right').checked = q.get('right') === '1';
+  setRefSource(q.get('ref') === 'video' ? 'video' : 'builtin');
+  updateExerciseHint();
+}

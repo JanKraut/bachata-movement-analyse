@@ -553,3 +553,55 @@ table.steps tbody tr:hover {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Reference source: built-in exercise or teacher video */
+.src-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.src-opt {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.src-opt input {
+  grid-row: span 2;
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.src-opt small {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.src-opt:has(input:checked) {
+  border-color: var(--accent);
+  background: #fff4ee;
+}
+label.block {
+  display: flex;
+}
+#ex-select {
+  width: 100%;
+}
+#ref-card label.check {
+  margin-top: 12px;
+  gap: 8px;
+}
+.practice-link {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.top a {
+  color: inherit;
+  font-weight: 600;
+}

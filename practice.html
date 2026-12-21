@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>Bachata Dominicana · Practice</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1220);--ink:light-dark(#121722,#eef1f6);--mute:light-dark(#5a6272,#9aa3b5);--line:light-dark(#e3e6ec,#222b3d);--card:light-dark(#f4f6f9,#141c2d);--stage:#0b2d5c;--stage2:#0e386f;--red:#ce1126;--lf:#6fc3ff;--rf:#ff5a5f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+button,select,input{font:inherit}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--lf);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:20px 0 14px}
+header h1{font-size:clamp(30px,5vw,48px);font-weight:800}
+header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
+.nav{margin-bottom:10px;font-size:15px}.nav a{color:inherit}
+.lf{color:light-dark(#1c6fd1,var(--lf));font-weight:600}.rf{color:light-dark(#c4161f,var(--rf));font-weight:600}
+</style>
+<header class="wrap">
+  <nav class="nav"><a href="./index.html">← Movement analysis</a></nav>
+  <h1>Bachata dominicana, dance along</h1>
+  <p>Pick an exercise, press play and copy the figure. <span class="lf">Blue = left leg</span>, <span class="rf">red = right leg</span>. The figure is generated from a movement model, not a recorded teacher.</p>
+</header>
+
+<style>
+.stage{background:var(--stage);color:#fff}
+.stage .wrap{padding-top:14px;padding-bottom:14px}
+.views{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto auto;gap:10px}
+.view{position:relative;background:var(--stage2);border-radius:14px;overflow:hidden}
+.view canvas{display:block;width:100%;height:100%}
+.view span{position:absolute;left:12px;top:9px;font-size:13px;font-weight:600;color:#cfe0ff}
+#vFront{grid-row:1/3;aspect-ratio:3/4;max-height:66vh}
+#vSide,#vFloor{aspect-ratio:4/3}
+@media(min-width:900px){.views{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.8fr);grid-template-rows:auto}#vFront{grid-row:auto;aspect-ratio:4/5;max-height:70vh}#vSide{aspect-ratio:4/5;max-height:70vh}#vFloor{aspect-ratio:auto}}
+.cue{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-top:12px}
+.cue b{font-size:clamp(34px,6vw,52px);font-weight:800;min-width:2.2ch}
+.cue div{font-size:18px;font-weight:500}
+.cue small{display:block;color:#b9c9e6;font-size:14px;font-weight:400;min-height:3.1em}
+#cueText{display:block;min-height:3.1em}
+.cue div{flex:1 1 16em}
+.meter{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px;align-items:end}
+.meter small{display:block;color:#b9c9e6;font-size:13px}.meter b{font-variant-numeric:tabular-nums;font-size:15px;font-weight:600}
+.wbar{position:relative;height:34px;border-radius:10px;background:var(--rf);overflow:hidden;font-size:13px;font-weight:600}
+.wbar div{position:absolute;inset:0 auto 0 0;background:var(--lf);transition:width .05s}
+.wbar span{position:absolute;top:8px;color:#0b2d5c}#wLt{left:10px}#wRt{right:10px}
+@media(max-width:600px){.meter{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.wbar{grid-column:1/3}}
+.kneechart{margin-top:10px;background:var(--stage2);border-radius:12px;padding:8px 10px 4px}
+.kc-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:15px;min-height:2.9em}
+.kc-head b{font-size:15px}
+#cKnee{display:block;width:100%;height:110px}
+.beats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:10px}
+.beats div{background:rgba(255,255,255,.08);border-radius:10px;padding:6px 4px;text-align:center;font-weight:600;font-size:15px;line-height:1.2;transition:background .08s}
+.beats div.on{background:#fff;color:var(--stage)}
+.beats i{display:block;font-style:normal;font-size:13px;font-weight:600;letter-spacing:.02em}
+.beats .L{color:var(--lf)}.beats .R{color:var(--rf)}
+.beats div.on .L{color:#1c6fd1}.beats div.on .R{color:#c4161f}
+.beats .t{opacity:.75;text-decoration:underline dotted}
+</style>
+<section class="stage" aria-label="Animated reference">
+  <div class="wrap">
+    <div class="views">
+      <div class="view" id="vFront"><canvas id="cFront"></canvas><span id="frontLabel">Front, mirrored</span></div>
+      <div class="view" id="vSide"><canvas id="cSide"></canvas><span>Side</span></div>
+      <div class="view" id="vFloor"><canvas id="cFloor"></canvas><span>Floor, seen from behind</span></div>
+    </div>
+    <div class="meter">
+      <div class="wbar" aria-label="Weight distribution"><div id="wL"></div><span id="wLt">Left 50%</span><span id="wRt">Right 50%</span></div>
+      <div><small>Hip tilt</small><b id="mTilt">0.0°</b></div>
+      <div><small>Knee bend</small><b id="mKnee">L 0° · R 0°</b></div>
+    </div>
+    <div class="kneechart">
+      <div class="kc-head"><b>Knees</b><span id="kneeNow">Push up through the right leg</span></div>
+      <canvas id="cKnee"></canvas>
+    </div>
+    <div class="cue" aria-live="polite"><b id="cueCount">1</b><div><span id="cueText">Press play</span><small id="cueNext"></small></div></div>
+    <div class="beats" id="beats"></div>
+  </div>
+</section>
+
+<style>
+.ctrl{border-bottom:1px solid var(--line)}
+.ctrl .wrap{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding-top:14px;padding-bottom:14px}
+.play{background:var(--red);color:#fff;border:0;border-radius:999px;min-height:48px;padding:0 26px;font-weight:600;font-size:17px;cursor:pointer}
+.field{display:flex;align-items:center;gap:10px}
+.field label{font-weight:600;font-size:15px}
+#bpm{width:150px;accent-color:var(--red);height:44px}
+#bpmOut{font-variant-numeric:tabular-nums;font-weight:600;min-width:6ch}
+.tog{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:15px}
+.tog input{width:20px;height:20px;accent-color:var(--red)}
+.ex{display:flex;gap:8px;padding:2px 0 4px}
+.ex button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;min-height:44px;padding:0 16px;cursor:pointer;font-size:15px}
+.ex button[aria-pressed=true]{background:var(--stage);color:#fff;border-color:var(--stage)}
+</style>
+<section class="ctrl" aria-label="Controls">
+  <div class="wrap">
+    <button class="play" id="play">Play</button>
+    <div class="field"><label for="bpm">Tempo</label><input type="range" id="bpm" min="30" max="150" step="2" value="108"><span id="bpmOut">108 BPM</span></div>
+    <label class="tog"><input type="checkbox" id="mirror" checked> Mirror front view</label>
+    <label class="tog"><input type="checkbox" id="right"> Start with right foot</label>
+    <label class="tog"><input type="checkbox" id="sound" checked> Beat</label>
+    <label class="tog"><input type="checkbox" id="joints"> Tracking points</label>
+    <label class="tog"><input type="checkbox" id="once"> <span id="onceLabel">Stop after 32 counts (for filming)</span></label>
+  </div>
+  <div class="wrap"><div class="ex scroll" id="exList" role="group" aria-label="Exercise"></div></div>
+</section>
+
+<style>
+.info{padding:22px 0 8px}
+.info .wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+@media(min-width:900px){.info .wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.info h2{font-size:clamp(26px,3.4vw,34px);font-weight:800}
+.info .es{color:var(--mute);font-size:15px;margin-top:4px}
+.info ul{padding-left:20px;margin:12px 0 0}
+.rule{margin:12px 0 0;padding:12px 14px;border-radius:12px;background:light-dark(#e6efff,#13284a)}
+td.kn{color:var(--mute);font-size:14px}
+.info li{margin:6px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mute)}
+tr.on td{background:light-dark(#e6efff,#13284a)}
+td.c .bar{color:var(--mute);font-weight:400}
+td.c{font-weight:700;font-variant-numeric:tabular-nums;width:4.5em}
+.tbl{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+</style>
+<section class="info">
+  <div class="wrap">
+    <div>
+      <h2 id="exName"></h2>
+      <div class="es" id="exEs"></div>
+      <p class="rule"><b>Knees on every count:</b> land on the count with a soft knee, then straighten that leg until the “&”: that is where you push up from the knee. The other knee softens at the same time, so the hip rises on the standing side. On a tap nothing changes: the standing leg stays straight, the tapping knee stays soft.</p>
+      <ul id="exNotes"></ul>
+    </div>
+    <div class="tbl"><table><thead><tr><th>Count</th><th>Foot</th><th>What happens</th><th>Knees</th></tr></thead><tbody id="steps"></tbody></table></div>
+  </div>
+</section>
+
+<style>
+.tips{padding:18px 0 40px}
+.tips h2{font-size:clamp(24px,3vw,30px);font-weight:800;margin-bottom:10px}
+.tips .wrap>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.tips article{background:var(--card);border-radius:14px;padding:16px}
+.tips h3{font-size:18px;font-weight:600;margin-bottom:6px}
+.tips p{margin:0;color:var(--mute);font-size:15px}
+.tips p+p{margin-top:10px}
+.go{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:var(--red);color:#fff;font-weight:600;text-decoration:none}
+</style>
+<section class="tips">
+  <div class="wrap">
+    <h2>How to practise with it</h2>
+    <div>
+      <article><h3>Slow first</h3><p>Start slow: the slider goes down to 30 BPM, so you can learn the knee push-up in slow motion. Then work up to 90 to 100 BPM. Dominican social bachata usually runs faster, roughly 120 to 140 BPM. Speed up only when the counts feel automatic.</p></article>
+      <article><h3>Knees drive the hips</h3><p>Do not push the hips sideways on purpose. On each count: land soft, push up through the standing leg until the “&”, let the other knee soften. The hip follows by itself. The ▲ on the figure and the shaded parts of the knee chart show exactly when.</p></article>
+      <article><h3>Small and grounded</h3><p>Steps are short and on the balls of the feet, with a light bounce down on every beat. The upper body stays calm and upright.</p></article>
+      <article><h3>Check yourself</h3><p>Turn on “Stop after … counts”, film yourself from the front (whole body, phone on a stand, 30 fps) while you dance along, then compare your video with this exercise. No teacher video needed.</p><p><a class="go" id="checkLink" href="./index.html">Compare my video with this exercise →</a></p></article>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="/src/practice/main.ts"></script>
+</body>
+</html>
