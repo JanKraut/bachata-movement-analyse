@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeTrack, compare } from '../src/analysis/compare';
 import { EXERCISES, STEP_SCALE, builtinReference, exerciseById, repeatSteps } from '../src/analysis/exercises';
+import { analyzeFootwork } from '../src/analysis/footwork';
 import { synthChoreo } from '../src/analysis/footwork-synth';
 import { synthSideTrack, synthTrack } from '../src/analysis/synthetic';
 import type { PoseTrack } from '../src/analysis/types';
@@ -92,4 +93,15 @@ describe('praise', () => {
       if (c.overall < 70) expect(c.feedback.some((f) => f.level === 'good')).toBe(false);
     }
   });
+});
+
+describe('slow practice', () => {
+  for (const ex of EXERCISES) for (const bpm of [50, 70, 90, 120]) {
+    it(`${ex.id} at ${bpm} BPM: every step is found`, () => {
+      const choreo = repeatSteps(ex, 32 / ex.counts);
+      const expected = choreo.filter((s) => s.kind !== 'weight');
+      const a = analyzeFootwork(synthChoreo({ choreo, bpm, stepScale: STEP_SCALE, noise: 0.001 }));
+      expect(a.steps.map((s) => s.foot + s.kind)).toEqual(expected.map((s) => s.foot + s.kind));
+    });
+  }
 });
