@@ -1,4 +1,5 @@
 import { formatTime, placementText, type ChoreoComparison, type FootworkAnalysis, type Step, type StepMatch } from '../analysis/footwork';
+import { esc, focusHtml } from './focus';
 import { ChoreoPlayer, FOOT_COLOR, STATUS_COLOR, matchGrade, stuTime } from './choreo-player';
 
 /** Baut die Ergebnisansicht des Choreografie-Modus auf. Gibt eine Aufräumfunktion zurück. */
@@ -17,20 +18,12 @@ export function renderChoreoResults(
   el.hidden = false;
   el.innerHTML = `
     <h2>Result</h2>
-    <div class="scores scores-4">
+    <div class="scores">
       <div class="score ${grade(cmp.overall)}"><span>Overall</span><strong>${pct(cmp.overall)}</strong></div>
       <div class="score ${grade(cmp.stepsScore)}"><span>Steps</span><strong>${pct(cmp.stepsScore)}</strong></div>
-      <div class="score ${grade(cmp.timing)}"><span>Timing</span><strong>${pct(cmp.timing)}</strong></div>
       <div class="score ${grade(cmp.placement)}"><span>Foot placement</span><strong>${pct(cmp.placement)}</strong></div>
     </div>
-    <ul class="feedback">${cmp.feedback
-      .map(
-        (f) =>
-          `<li class="${f.level}">${esc(f.text)}${
-            f.t !== undefined ? ` <button type="button" class="jump" data-t="${f.t}">▶ show</button>` : ''
-          }</li>`,
-      )
-      .join('')}</ul>
+    ${focusHtml(cmp.feedback)}
     ${cmp.warnings.length ? `<ul class="warnings">${cmp.warnings.map((w) => `<li>⚠️ ${esc(w)}</li>`).join('')}</ul>` : ''}
 
     <h3>Step timeline</h3>
@@ -51,6 +44,16 @@ export function renderChoreoResults(
         <tbody>${cmp.matches.map((m, i) => stepRow(m, i, cmp)).join('')}</tbody>
       </table>
     </div>
+
+    <details class="more">
+      <summary>Rhythm compared with the reference (not part of the score)</summary>
+      <ul class="feedback">${
+        cmp.rhythm.length
+          ? cmp.rhythm.map((f) => `<li class="info">${esc(f.text)}${f.t !== undefined ? ` <button type="button" class="jump" data-t="${f.t}">▶ show</button>` : ''}</li>`).join('')
+          : '<li class="info">Nothing stands out.</li>'
+      }</ul>
+      <p class="hint">Whether your steps fit the music is checked in the “Beat” tab.</p>
+    </details>
 
     <details class="tech">
       <summary>Technical details</summary>
@@ -276,8 +279,4 @@ function cross(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): 
   ctx.moveTo(x + r, y - r);
   ctx.lineTo(x - r, y + r);
   ctx.stroke();
-}
-
-function esc(s: string): string {
-  return s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 }

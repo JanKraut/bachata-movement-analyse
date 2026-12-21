@@ -468,45 +468,12 @@ table.features {
 .mode {
   margin-bottom: 16px;
 }
-.mode-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 10px;
-}
-.mode-opt {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 10px;
-  row-gap: 2px;
-  align-items: start;
-  padding: 12px 14px;
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-  color: var(--ink);
-  cursor: pointer;
-}
-.mode-opt input {
-  grid-row: span 2;
-  margin-top: 3px;
-  accent-color: var(--accent);
-}
-.mode-opt small {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-.mode-opt:has(input:checked) {
-  border-color: var(--accent);
-  background: #fff4ee;
-}
 #stu-card label.check {
   margin-top: 12px;
   gap: 8px;
 }
 
 /* Choreography results */
-.scores-4 {
-  grid-template-columns: repeat(4, 1fr);
-}
 .feedback .jump {
   margin-left: 6px;
   padding: 2px 10px;
@@ -549,10 +516,7 @@ table.steps tbody tr:hover {
   background: #fbf6f2;
 }
 @media (max-width: 560px) {
-  .scores-4 {
-    grid-template-columns: 1fr 1fr;
   }
-}
 
 /* Reference source: built-in exercise or teacher video */
 .src-options {
@@ -604,4 +568,150 @@ label.block {
 .top a {
   color: inherit;
   font-weight: 600;
+}
+
+/* Tabs: one thing to work on at a time */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--line);
+}
+.tab {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 9px;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tab input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tab:has(input:checked) {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.tab:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+.tab-info {
+  margin: 10px 2px 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.focus {
+  margin: 14px 0;
+  padding: 16px 18px;
+  border: 2px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.focus.bad {
+  border-color: var(--bad);
+}
+.focus.good {
+  border-color: var(--good);
+}
+.focus span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.focus p {
+  margin: 4px 0 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.more {
+  margin: 14px 0;
+}
+.more summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.score strong.small {
+  font-size: 1.15rem;
+}
+
+/* Beat tab */
+.beat-src h3 {
+  margin: 18px 0 4px;
+}
+.beat-src .row {
+  align-items: end;
+}
+.beat-chart {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.beat-chart text {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.beat-chart text.count {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.beat-chart .band {
+  fill: var(--good);
+  opacity: 0.16;
+}
+.beat-chart .zero {
+  stroke: var(--good);
+}
+.beat-chart circle {
+  fill: var(--ref);
+  opacity: 0.4;
+}
+.beat-chart .avg {
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.sw.ontime {
+  background: var(--good);
+  opacity: 0.4;
+}
+.beat-player {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.beat-player video {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: var(--radius);
+}
+.beat-count {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 2rem;
+}
+.beat-count.hit {
+  background: var(--accent);
 }

@@ -53,6 +53,19 @@ Beim ersten Start lädt `npm run dev` einmalig das Pose-Modell (ca. 15 MB) nach 
 | Overlay | Eigenes Skelett (Hüftlinie grün/gelb/rot) + Referenz-„Geist“ in derselben Zyklusphase, Zeitlupe, Sprung zur schwächsten Stelle |
 | Kurven | Durchschnittszyklus Soll gegen Ist je Merkmal, mit markierten Problemstellen |
 
+### Drei Reiter: eins nach dem anderen üben
+
+Die App bewertet immer nur eine Sache: **Steps** (Schritte und Platzierung), **Beat** (Takt) oder **Hips** (Hüfte, Knie, Oberkörper). Das Ergebnis hebt den wichtigsten Hinweis hervor, alle weiteren sind eingeklappt.
+
+**Beat** (`src/analysis/timing.ts`) prüft, ob die Füße auf den Zählzeiten der Musik landen: zu früh oder zu spät, einzelne Zählzeiten, schneller oder langsamer werdend, auf der falschen Zählzeit begonnen. Anders als im Reiter „Steps“ wird nichts zeitlich angeglichen. Fehlende oder falsch gesetzte Schritte zählen hier nicht, umgekehrt zählt das Timing nicht zum Score in „Steps“.
+
+Woher die App die erste „1“ kennt:
+
+- **Übungs-Beat der App:** wird in der Tonspur des Videos gesucht (`src/analysis/beat-sync.ts`), lokal im Browser. Der Beat muss im Video zu hören sein, am besten mit Einzähler. Ohne Einzähler klingen 1 und 5 gleich, dann wird diese Verwechslung nicht bemängelt.
+- **Anderes Lied:** BPM eintragen und die erste „1“ an der Vorschau setzen.
+
+Bis 0,08 s Abstand gilt als im Takt. Diese Toleranz und der Ausgleich für das Aufsetzen (`LANDING_DELAY`) stammen aus künstlichen Daten und müssen an echten Videos geprüft werden.
+
 ### Übungsseite und eingebaute Referenz (Bachata dominicana)
 
 Die Übungsseite (`practice.html`, verlinkt oben auf der Startseite) zeigt eine animierte Figur von vorn (gespiegelt zum Mittanzen), von der Seite und von oben (Fußabdrücke, nächster Schritt), mit Zählzeiten, Ansage, Güira-/Bongo-Beat, Tempo 70–150 BPM, Gewichtsverteilung, Hüftneigung und Kniebeugung. Eine Knie-Zeitleiste pro Takt und Pfeile an den Knien zeigen, wann man sich aus dem Knie hochdrückt: Auf der Zählzeit weich aufsetzen, bis zum „&“ das Standbein strecken, das andere Knie gibt nach. Beim Tap bleibt das Standbein gestreckt. Dieses Knie-Modell (`src/analysis/knees.ts`) treibt auch Hüfthöhe und -neigung der eingebauten Referenz. Optional die Tracking-Punkte wie im Overlay der Analyse und „Stop after … counts“ zum Filmen.
@@ -82,7 +95,7 @@ Oben auf der Seite wählbar. Für Schrittfolgen statt eines sich wiederholenden 
 | Schritte | Ein Fuß schwingt und setzt auf. **Schritt oder Tap** entscheidet das Gewicht: Bewegt sich danach derselbe Fuß weiter und bleibt die Hüfte über dem anderen Fuß, war es ein Tap |
 | Platzierung | Seitlich, vorn, hinten, Füße zusammen, vorn/hinten kreuzen (relativ zum Standbein). Schrittgrößen werden an der **Beinlänge** gemessen, damit unterschiedliche Körpergrößen und Proportionen (z. B. längere Beine) fair verglichen werden |
 | Zeitliche Angleichung | Erst Tempo und Start fürs ganze Video, dann Feinabgleich per Dynamic Time Warping. Tempo und Startpunkt dürfen abweichen |
-| Bewertung | Score gesamt, Schritte, Timing, Fußplatzierung; je Schritt mit Zählzeit (aus BPM oder aus den Schritten des Lehrers geschätzt) |
+| Bewertung | Score gesamt, Schritte, Fußplatzierung (Rhythmus nur als Zusatzinfo, siehe Reiter „Beat“); je Schritt mit Zählzeit (aus BPM oder aus den Schritten des Lehrers geschätzt) |
 | Feedback | Z. B. „Count 2 at 0:11.0 (right foot): should be crossing behind, yours is a step to the side.“, fehlende Schritte, falscher Fuß, Tap statt Schritt, systematisch zu spät, zu kleine Schritte, Verdacht auf gespiegeltes Video (Selfie-Kamera) |
 | Darstellung | Schritt-Zeitleiste (Lehrer oben, Schüler unten), Overlay mit farbigen Füßen und Referenz-Geist, Sprung zur nächsten Problemstelle, Tabelle aller Schritte |
 
