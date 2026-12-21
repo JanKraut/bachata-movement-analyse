@@ -26,9 +26,9 @@ export type Placement = 'side' | 'forward' | 'back' | 'together' | 'cross-front'
  */
 export const DEPTH_GAIN = 0.25;
 
-/** Mindestschwellen der Fußgeschwindigkeit in Rumpflängen pro Sekunde (werden ans Rauschen angepasst) */
-const V_HIGH_MIN = 0.8;
-const V_LOW_MIN = 0.3;
+/** Schwellen der Fußgeschwindigkeit bei normalem Tempo in Rumpflängen pro Sekunde */
+const V_HIGH = 0.8;
+const V_LOW = 0.3;
 /** Typisches Verhältnis Beinlänge (Hüfte bis Knöchel) zu Rumpflänge (Schulter- bis Hüftmitte) */
 export const LEG_PER_TORSO = 1.73;
 
@@ -365,19 +365,21 @@ function median3(a: Float64Array): Float64Array {
 }
 
 /**
- * Schwellen für „Fuß bewegt sich“ / „Fuß steht“: mindestens die festen Werte,
- * bei verrauschten Daten ein Vielfaches des Ruherauschens (unteres Quartil der Geschwindigkeit).
+ * Schwellen für „Fuß bewegt sich“ / „Fuß steht“. Beim langsamen Üben schwingen die Füße
+ * langsamer, deshalb richten sie sich nach dem üblichen Schwungtempo im Video (höchstens die
+ * festen Werte), bei verrauschten Daten nach dem Ruherauschen (unteres Quartil).
  */
 function speedThresholds(s: FootSeries): { high: number; low: number } {
   const all = [...s.speedL, ...s.speedR].filter(Number.isFinite).sort((a, b) => a - b);
-  const floor = all.length ? all[Math.floor(all.length * 0.25)] : 0;
-  const low = Math.max(V_LOW_MIN, 3 * floor);
-  return { low, high: Math.max(V_HIGH_MIN, 2.5 * low) };
+  const q = (p: number) => (all.length ? all[Math.floor((all.length - 1) * p)] : 0);
+  const pace = clamp((0.45 * q(0.93)) / V_HIGH, 0.2, 1);
+  const low = Math.max(V_LOW * pace, 2.5 * q(0.25));
+  return { low, high: Math.max(V_HIGH * pace, 2 * low) };
 }
 
 export function detectSteps(s: FootSeries): Step[] {
   const raw: Omit<Step, 'kind'>[] = [];
-  const { high: V_HIGH, low: V_LOW } = speedThresholds(s);
+  const { high, low } = speedThresholds(s);
   for (const foot of ['L', 'R'] as Foot[]) {
     const v = foot === 'L' ? s.speedL : s.speedR;
     const xs = foot === 'L' ? s.lx : s.rx;
@@ -389,11 +391,11 @@ export function detectSteps(s: FootSeries): Step[] {
         swingFrom = -1;
         continue;
       }
-      if (swingFrom < 0 && v[i] > V_HIGH) {
+      if (swingFrom < 0 && v[i] > high) {
         let k = i;
-        while (k > 0 && Number.isFinite(v[k - 1]) && v[k - 1] >= V_LOW) k--;
+        while (k > 0 && Number.isFinite(v[k - 1]) && v[k - 1] >= low) k--;
         swingFrom = k;
-      } else if (swingFrom >= 0 && v[i] < V_LOW && !isApex(ys, i, fpsOf(s.t))) {
+      } else if (swingFrom >= 0 && v[i] < low && !isApex(ys, i, fpsOf(s.t), Math.max(0.25, 0.8 * (s.t[i] - s.t[swingFrom])))) {
         // Größte Auslenkung während des Schwungs (ein Tap am Platz hebt nur kurz an)
         let travel = 0;
         for (let k = swingFrom; k <= i; k++) {
@@ -450,10 +452,10 @@ export function detectSteps(s: FootSeries): Step[] {
 
 /**
  * Kurzer Stillstand in der Luft (höchster Punkt beim Anheben) statt Aufsetzen:
- * Der Fuß sinkt in den nächsten 0,25 s noch deutlich nach unten.
+ * Der Fuß sinkt kurz darauf (0,25 s, bei langsamem Tanzen länger) noch deutlich nach unten.
  */
-function isApex(ys: Float64Array, i: number, fps: number): boolean {
-  const end = Math.min(ys.length - 1, i + Math.ceil(0.25 * fps));
+function isApex(ys: Float64Array, i: number, fps: number, windowSec: number): boolean {
+  const end = Math.min(ys.length - 1, i + Math.ceil(windowSec * fps));
   let lowest = ys[i];
   for (let k = i + 1; k <= end; k++) if (ys[k] > lowest) lowest = ys[k];
   return lowest - ys[i] > 0.05;
